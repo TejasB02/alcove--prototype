@@ -13,12 +13,22 @@ export interface Product {
   category: string;
   pricePence: number;
   size: Size;
+  /** Size as delivered, when that is smaller: legs off, or in parts. */
+  packed?: Size;
   /** True once the pipeline has published models for this product. */
   hasModel: boolean;
 }
 
 /** Floor area that must stay clear, such as the swing of a door. */
-export interface KeepClear { id: string; x: number; y: number; width: number; depth: number }
+export interface KeepClear {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  depth: number;
+  /** Only set when the door itself was measured, not just marked on a plan. */
+  doorWidth?: number;
+}
 
 export interface Room {
   outline: Point[];

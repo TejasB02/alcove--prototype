@@ -8,3 +8,18 @@ button { min-height: 44px; padding: 0 14px; border: 1px solid #c4c4bc; border-ra
 .fits { color: #14711f; }
 .warning { color: #a3270f; }
 @media (max-width: 760px) { .views { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
+h1 { margin: 0; font-size: 1.25rem; }
+h2 { margin: 0; font-size: 1.05rem; }
+input { min-height: 44px; padding: 0 12px; border: 1px solid #c4c4bc; border-radius: 8px; font: inherit; }
+input[type="file"] { padding: 8px 12px; max-width: 100%; }
+input.short { width: 6em; }
+button.primary { background: #1a1a1a; border-color: #1a1a1a; color: #fff; }
+button:disabled { opacity: 0.4; cursor: default; }
+.checks { display: flex; flex-wrap: wrap; gap: 4px 16px; width: 100%; }
+.setup { display: grid; gap: 24px; justify-items: start; max-width: 640px; padding: 32px 24px; }
+.setup section { display: grid; gap: 8px; }
+.setup p { margin: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+.tracer { display: grid; grid-template-rows: auto 1fr; height: 100dvh; }
+.tracer svg { width: 100%; height: 100%; min-height: 0; background: #eceae4; }
+.tracer svg.marking { cursor: crosshair; }

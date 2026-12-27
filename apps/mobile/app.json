@@ -5,17 +5,34 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
-    "platforms": ["ios", "android"],
+    "platforms": [
+      "ios",
+      "android"
+    ],
     "ios": {
       "bundleIdentifier": "com.alcoveplus.prototype",
       "infoPlist": {
         "NSCameraUsageDescription": "Alcove+ uses the camera to measure your room and show furniture in it. Video never leaves your phone."
       },
-      "config": { "usesNonExemptEncryption": false }
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.alcoveplus.prototype",
-      "permissions": ["android.permission.CAMERA"]
-    }
+      "permissions": [
+        "android.permission.CAMERA"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Alcove+ opens the floor plan image you choose, to measure your room from it.",
+          "cameraPermission": "Alcove+ uses the camera to measure your room and show furniture in it. Video never leaves your phone.",
+          "microphonePermission": false
+        }
+      ]
+    ]
   }
 }

@@ -41,7 +41,9 @@ describe("roomFromScan", () => {
     const [swing] = room.keepClear;
     within([swing!.width, swing!.depth], [800, 800], 2);
     const [cx, cy] = [swing!.x + swing!.width / 2, swing!.y + swing!.depth / 2];
-    expect(cx > 0 && cx < 4200 && cy > 0 && cy < 3600).toBe(true);
+    const [width, depth] = [Math.max(...room.outline.map((c) => c.x)), Math.max(...room.outline.map((c) => c.y))];
+    expect(cx > 0 && cx < width && cy > 0 && cy < depth).toBe(true);
+    expect(Math.abs(swing!.doorWidth! - 800)).toBeLessThanOrEqual(1);
   });
 
   it("copes with shuffled, reversed walls and gaps at the corners", () => {
@@ -65,6 +67,11 @@ describe("roomFromScan", () => {
     const scan = scanOf(rectangle);
     scan.walls[2]!.confident = false;
     expect(roomFromScan(scan).needsChecking).toBe(true);
+  });
+
+  it("rejects corners marked out of order", () => {
+    const [a, b, c, d] = rectangle;
+    expect(() => roomFromScan(scanOf([a!, c!, b!, d!]))).toThrow(IncompleteScan);
   });
 
   it("rejects scans that don't close", () => {

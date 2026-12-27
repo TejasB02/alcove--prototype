@@ -74,16 +74,32 @@ function doorSwing(door: Segment, index: number, outline: Point[]): KeepClear {
     y,
     width: Math.round(Math.max(...xs)) - x,
     depth: Math.round(Math.max(...ys)) - y,
+    doorWidth: Math.round(width),
   };
 }
 
-/** Turns a raw scan into a room whose longest wall runs along the x axis. */
+/** True if any two walls cross, which happens when corners are marked out of order. */
+function wallsCross(outline: Point[]): boolean {
+  const side = (a: Point, b: Point, p: Point) => Math.sign((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
+  const n = outline.length;
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue; // These two share a corner.
+      const [a, b, c, d] = [outline[i]!, outline[i + 1]!, outline[j]!, outline[(j + 1) % n]!];
+      if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return true;
+    }
+  }
+  return false;
+}
+
+/** Turns a raw scan into a room, rotated as little as possible to line its longest wall up with an axis. */
 export function roomFromScan(scan: RoomScan): { room: Room; needsChecking: boolean } {
   const walls = scan.walls.filter((w) => distance(start(w), end(w)) >= SHORTEST_WALL_MM);
   if (walls.length < 3) throw new IncompleteScan("A room needs at least three walls.");
 
   const longest = walls.reduce((a, b) => (distance(start(b), end(b)) > distance(start(a), end(a)) ? b : a));
-  const angle = -Math.atan2(longest.y2 - longest.y1, longest.x2 - longest.x1);
+  const heading = Math.atan2(longest.y2 - longest.y1, longest.x2 - longest.x1);
+  const angle = Math.round(heading / (Math.PI / 2)) * (Math.PI / 2) - heading;
   const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
   const turn = (s: Segment): Segment => ({
     x1: s.x1 * cos - s.y1 * sin,
@@ -97,6 +113,7 @@ export function roomFromScan(scan: RoomScan): { room: Room; needsChecking: boole
   const left = Math.min(...corners.map((c) => c.x));
   const top = Math.min(...corners.map((c) => c.y));
   const outline = corners.map((c) => ({ x: Math.round(c.x - left), y: Math.round(c.y - top) }));
+  if (wallsCross(outline)) throw new IncompleteScan("The walls cross each other.");
   const doors = scan.doors.map(turn).map((d) => ({ x1: d.x1 - left, y1: d.y1 - top, x2: d.x2 - left, y2: d.y2 - top }));
 
   return {

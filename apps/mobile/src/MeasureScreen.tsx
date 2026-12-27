@@ -1,19 +1,21 @@
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { IncompleteScan, roomFromMeasurements, roomFromScan, type Room } from "@alcove/core";
+import * as ImagePicker from "expo-image-picker";
+import { IncompleteScan, parseCm, roomCm, roomFromMeasurements, roomFromScan, type Room } from "@alcove/core";
 import { canScanRoom, scanRoom } from "../modules/alcove-ar";
+import { PlanScreen, type PlanImage } from "./PlanScreen";
 import { Button, colours } from "./ui";
 
-const SMALLEST_CM = 100;
-const LARGEST_CM = 2000;
+const CHECK_SIZES = "Check these sizes with a tape measure before you buy.";
+const NO_DOORS = "No doors are shown, so leave space for them yourself.";
 
-function toMillimetres(text: string): number | null {
-  const cm = Number(text.replace(",", "."));
-  return cm >= SMALLEST_CM && cm <= LARGEST_CM ? Math.round(cm * 10) : null;
+function notesFor(room: Room, needsChecking: boolean): string | null {
+  return [needsChecking && CHECK_SIZES, room.keepClear.length === 0 && NO_DOORS].filter(Boolean).join(" ") || null;
 }
 
 export function MeasureScreen({ onRoom }: { onRoom: (room: Room, notice: string | null) => void }) {
   const [canScan, setCanScan] = useState(false);
+  const [plan, setPlan] = useState<PlanImage | null>(null);
   const [width, setWidth] = useState("");
   const [depth, setDepth] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -28,23 +30,34 @@ export function MeasureScreen({ onRoom }: { onRoom: (room: Room, notice: string 
       const result = await scanRoom();
       if (!result) return; // The shopper closed the scanner.
       const { room, needsChecking } = roomFromScan(result);
-      const notes = [
-        needsChecking && "Check these sizes with a tape measure before you buy.",
-        room.keepClear.length === 0 && "No doors were found, so leave space for them yourself.",
-      ].filter(Boolean);
-      onRoom(room, notes.join(" ") || null);
+      onRoom(room, notesFor(room, needsChecking));
     } catch (e) {
-      setError(e instanceof IncompleteScan ? `${e.message} Try again, or type the size in.` : "The scan didn't work. Try again, or type the size in.");
+      setError(e instanceof IncompleteScan ? `${e.message} Try again, or use another way below.` : "The scan didn't work. Try again, or use another way below.");
+    }
+  }
+
+  async function choosePlan() {
+    setError(null);
+    try {
+      const { assets } = await ImagePicker.launchImageLibraryAsync({ mediaTypes: "images" });
+      const image = assets?.[0];
+      if (image) setPlan({ uri: image.uri, width: image.width, height: image.height });
+    } catch {
+      setError("Couldn't open that image. Try another one.");
     }
   }
 
   function useTypedSize() {
-    const [w, d] = [toMillimetres(width), toMillimetres(depth)];
+    const [w, d] = [parseCm(width, roomCm), parseCm(depth, roomCm)];
     if (w === null || d === null) {
-      setError(`Enter a width and length between ${SMALLEST_CM} and ${LARGEST_CM} cm.`);
+      setError(`Enter a width and length between ${roomCm.min} and ${roomCm.max} cm.`);
       return;
     }
-    onRoom(roomFromMeasurements(w, d), "Doors aren't shown, so leave space for them yourself.");
+    onRoom(roomFromMeasurements(w, d), NO_DOORS);
+  }
+
+  if (plan) {
+    return <PlanScreen image={plan} onCancel={() => setPlan(null)} onRoom={(room) => onRoom(room, notesFor(room, true))} />;
   }
 
   return (
@@ -53,14 +66,15 @@ export function MeasureScreen({ onRoom }: { onRoom: (room: Room, notice: string 
       {canScan ? (
         <Button primary label="Scan with the camera" onPress={scan} />
       ) : (
-        <Text style={styles.text}>This phone can't scan rooms, so type the size in.</Text>
+        <Text style={styles.text}>This phone can't scan rooms. Use a floor plan or type the size instead.</Text>
       )}
-      <Text style={styles.text}>{canScan ? "Or type the size in centimetres" : "Size in centimetres"}</Text>
+      <Button primary={!canScan} label="Use a floor plan image" onPress={choosePlan} />
+      <Text style={styles.text}>Or type the size in centimetres</Text>
       <View style={styles.row}>
         <TextInput accessibilityLabel="Room width in centimetres" placeholder="Width" keyboardType="decimal-pad" value={width} onChangeText={setWidth} style={styles.input} />
         <TextInput accessibilityLabel="Room length in centimetres" placeholder="Length" keyboardType="decimal-pad" value={depth} onChangeText={setDepth} style={styles.input} />
       </View>
-      <Button primary={!canScan} label="Use this size" onPress={useTypedSize} />
+      <Button label="Use this size" onPress={useTypedSize} />
       {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
     </ScrollView>
   );

@@ -42,12 +42,17 @@ npm run dev
 
 On the floor plan, drag to move a piece, double-click to turn it and right-click to remove it.
 
+"Change" on the room button lets you trace a floor plan image or type a size. Use a straight-on image, not an angled photo; for a PDF, take a screenshot.
+
+The doorway check compares a piece's slimmest side with the narrowest doorway. It treats each piece as a solid box and doesn't check turns in halls or on stairs. If a piece ships smaller than its full size (legs off, or in parts), add `packed` to it in `products.json`.
+
 ## Run on a phone
 
 | | iPhone | Android |
 | --- | --- | --- |
 | Measure a room | Automatic scan of walls and doors, on iPhones and iPads with LiDAR | Mark each corner through the camera; doors aren't detected |
-| No scanner | Type the size in | Type the size in |
+| From a floor plan | Pick an image, tap the corners and doors, give one wall's length | The same |
+| No scanner or plan | Type the size in | Type the size in |
 | See a piece at true size | Any iPhone that supports AR | Phones that support Google Play Services for AR |
 
 The app has its own native code, so Expo Go can't run it. Build it once, install it, then start the dev server with `npm run mobile`. Scanning and AR need a real phone, not a simulator.

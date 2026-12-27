@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { checkFit, products, sampleRoom, type FitResult, type Placement, type Product, type Room } from "./index";
+import { checkDoorway, checkFit, products, sampleRoom, type DoorwayCheck, type FitResult, type Placement, type Product, type Room } from "./index";
 
 const byId = new Map(products.map((p) => [p.id, p]));
 let nextId = 1;
@@ -13,6 +13,9 @@ export function productOf(placement: Placement): Product {
 export interface RoomState {
   room: Room;
   placements: Placement[];
+  /** Narrowest doorway or hallway on the way in, if the shopper has measured it. */
+  accessWidth: number | null;
+  setAccessWidth: (width: number | null) => void;
   /** Starts again in a different room. */
   setRoom: (room: Room) => void;
   add: (productId: string) => void;
@@ -29,6 +32,8 @@ export const useRoom = create<RoomState>((set) => {
   return {
     room: sampleRoom,
     placements: [{ id: "first", productId: "ada-sofa", x: 1500, y: 450, rotation: 0 }],
+    accessWidth: null,
+    setAccessWidth: (accessWidth) => set({ accessWidth }),
     setRoom: (room) => set({ room, placements: [] }),
     add: (productId) =>
       set((s) => {
@@ -53,4 +58,13 @@ export function extent(room: Room): { width: number; depth: number } {
 export function fitOf(room: Room, placement: Placement, all: Placement[]): FitResult {
   const piece = (p: Placement) => ({ placement: p, size: productOf(p).size });
   return checkFit(room, piece(placement), all.map(piece));
+}
+
+/** One delivery check for each different product in the room, worst news first. */
+export function doorwayChecks(placements: Placement[], room: Room, accessWidth: number | null): DoorwayCheck[] {
+  const placed = new Map(placements.map((p) => [p.productId, productOf(p)]));
+  return [...placed.values()]
+    .map((product) => checkDoorway(product, room, accessWidth))
+    .filter((check) => check !== null)
+    .sort((a, b) => a.spare - b.spare);
 }
