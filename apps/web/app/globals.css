@@ -78,12 +78,20 @@ input::placeholder { color: var(--muted); opacity: 1; }
 
 .sheet { display: grid; grid-template-rows: minmax(300px, 1fr) auto; min-height: 0; overflow-y: auto; }
 .views { display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
-.views figure { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
+.views figure { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
 .views figure + figure { border-left: 1px solid var(--line); }
 figcaption { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: baseline; padding: 20px 24px 12px; color: var(--muted); font-size: 0.9375rem; }
 figcaption strong { color: var(--navy); font: 1.25rem/1.2 var(--serif); }
 figcaption button.quiet { min-height: 0; margin-left: auto; color: var(--navy); }
 .views figure.big { position: fixed; inset: 0; z-index: 1; border: 0; background: var(--ivory); }
+.modes, .rooms { display: flex; width: 100%; gap: 0 20px; overflow-x: auto; }
+.modes { gap: 0; margin-top: 10px; }
+.modes button { flex: 1; padding: 0 10px; white-space: nowrap; }
+.modes button + button { border-left: 0; }
+.modes [aria-pressed="true"] { background: var(--navy); color: var(--ivory); }
+.rooms button { flex: none; padding: 0; border: 0; border-bottom: 2px solid transparent; font-weight: 400; }
+.rooms button:hover { background: none; color: var(--claret); }
+.rooms [aria-pressed="true"] { border-color: var(--brass); color: var(--navy); font-weight: 600; }
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 legend { padding: 0 0 4px; }
 input[type="radio"] { width: 20px; min-height: 0; height: 20px; margin: 0; accent-color: var(--claret); }
@@ -93,6 +101,8 @@ input[type="radio"] { width: 20px; min-height: 0; height: 20px; margin: 0; accen
 .finishes input:checked { border: 3px solid var(--paper); box-shadow: 0 0 0 2px var(--navy); }
 /* Lets a finger swipe up or down the page over the 3D view, and turn the room sideways. */
 .canvas * { touch-action: pan-y !important; }
+.canvas.walking * { touch-action: none !important; }
+.walking canvas { cursor: grab; }
 .canvas { min-width: 0; min-height: 0; overflow: hidden; }
 
 .schedule { padding: 20px 24px 24px; border-top: 1px solid var(--line); background: var(--paper); }
@@ -151,6 +161,43 @@ input[type="radio"] { width: 20px; min-height: 0; height: 20px; margin: 0; accen
 .loupe.left { left: 12px; }
 .loupe.right { right: 12px; }
 
+/* Reading a floor plan */
+.reading { display: grid; align-content: center; justify-items: center; gap: 16px; min-height: 100dvh; padding: 32px 24px; text-align: center; }
+.reading p { max-width: 36em; }
+.scanning { position: relative; overflow: hidden; border: 1px solid var(--line); background: var(--paper); }
+.scanning img { display: block; max-width: min(80vw, 560px); max-height: 50dvh; }
+.scanning::after { content: ""; position: absolute; inset: 0; border-bottom: 3px solid var(--amber); background: linear-gradient(transparent 60%, #ffb10b33); animation: scan 2.4s ease-in-out infinite alternate; }
+@keyframes scan { from { transform: translateY(-100%); } to { transform: none; } }
+.review { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100dvh; }
+.review-body { display: grid; grid-template-columns: minmax(0, 1fr) 440px; min-height: 0; }
+.review-plan { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; padding: 24px; }
+.review-plan svg { width: 100%; height: 100%; }
+.review-plan polygon { fill-opacity: 0.42; stroke: var(--navy); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.review-rooms { display: grid; align-content: start; gap: 12px; padding: 24px; overflow-y: auto; border-left: 1px solid var(--line); background: var(--paper); }
+.review-rooms h2:not(:first-child) { margin-top: 16px; }
+.review-rooms p { color: var(--muted); }
+.review-rooms li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+.review-rooms li input { width: 100%; }
+.review-rooms li i { width: 16px; height: 16px; border: 1px solid var(--navy); }
+.review-rooms .quiet { min-height: 32px; color: var(--navy); }
+select { min-height: 44px; padding: 0 10px; border: 1px solid var(--muted); border-radius: 2px; background: var(--paper); color: var(--navy); font: inherit; max-width: 100%; }
+.key { padding: 12px 0 0; }
+.key span { display: inline-flex; align-items: center; gap: 8px; }
+.key i { width: 22px; height: 5px; }
+.kind-living { fill: #d98a6c; background: #d98a6c; }
+.kind-kitchen { fill: #e3bb5c; background: #e3bb5c; }
+.kind-dining { fill: #c9a878; background: #c9a878; }
+.kind-bedroom { fill: #8f9fc4; background: #8f9fc4; }
+.kind-bathroom { fill: #7fb5b0; background: #7fb5b0; }
+.kind-hall { fill: #d8cbb4; background: #d8cbb4; }
+.kind-study { fill: #98a887; background: #98a887; }
+.kind-utility, .kind-storage { fill: #b5a7b8; background: #b5a7b8; }
+.kind-outside { fill: #b9c99a; background: #b9c99a; }
+.kind-other { fill: #c4c0b8; background: #c4c0b8; }
+.mark-door { stroke: var(--claret); background: var(--claret); }
+.mark-window { stroke: #2f7fb8; background: #2f7fb8; }
+.mark-opening { stroke: var(--amber); background: var(--amber); }
+
 @media (max-width: 1180px) {
   .schedule li { grid-template-columns: 1fr auto; gap: 6px 16px; }
   .schedule li > p { grid-column: 1; }
@@ -181,9 +228,13 @@ input[type="radio"] { width: 20px; min-height: 0; height: 20px; margin: 0; accen
   .setup-brand > svg { width: 110px; }
   .setup-brand .logo-word { width: 150px; }
   .setup main { padding: 32px 16px; }
+  .review { height: auto; }
+  .review-body { display: block; }
+  .review-plan { height: 60dvh; padding: 12px; }
+  .review-rooms { border-left: 0; padding: 20px 16px 32px; }
   .tracer-head { gap: 12px; padding: 16px; }
   .tracer-plan { padding: 12px; }
   .tracer-head .logo { display: none; }
   .tracer-head button { padding: 0 11px; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

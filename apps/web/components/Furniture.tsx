@@ -1,28 +1,16 @@
 "use client";
 
 import { useMemo } from "react";
-import type { WebGLRenderer } from "three";
-import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
-import { useThree } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import { ARM_MM, BACK_MM, seatOf, type Product } from "@alcove/core";
 
-let ktx2: KTX2Loader | undefined;
-function ktx2Loader(renderer: WebGLRenderer) {
-  ktx2 ??= new KTX2Loader().setTranscoderPath("/basis/").detectSupport(renderer);
-  return ktx2;
-}
-
 export function FurnitureModel({ id, detail }: { id: string; detail: "light" | "full" }) {
-  const renderer = useThree((s) => s.gl);
-  const { scene } = useGLTF(`/models/${id}/${detail}.glb`, false, true, (loader) => {
-    loader.setKTX2Loader(ktx2Loader(renderer) as never);
-  });
+  const { scene } = useGLTF(`/models/${id}/${detail}.glb`, false);
   // Cloned so the same product can stand in the room more than once.
   const object = useMemo(() => {
     const copy = scene.clone();
     copy.traverse((node) => {
-      node.castShadow = true;
+      node.castShadow = node.receiveShadow = true;
     });
     return copy;
   }, [scene]);

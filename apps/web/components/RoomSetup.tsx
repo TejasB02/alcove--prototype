@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState, type ChangeEvent } from "react";
-import { cutOutCm, palette, parseCm, roomCm, roomCorners, roomFromMeasurements, type MissingCorner, type Room } from "@alcove/core";
+import { cutOutCm, palette, parseCm, roomCm, roomCorners, roomFromMeasurements, type Home, type MissingCorner, type Room } from "@alcove/core";
 import { extent } from "@alcove/core/store";
 import { Logo, LogoMark } from "./Logo";
-import { PlanTracer, type PlanImage } from "./PlanTracer";
+import type { PlanImage } from "@/lib/readPlan";
+import { PlanReview } from "./PlanReview";
+import { PlanTracer } from "./PlanTracer";
 
 /** The narrowest an L-shaped room can be beside its cut-out. */
 const NARROWEST_MM = 500;
@@ -103,8 +105,9 @@ function TypedSize({ onRoom }: { onRoom: (room: Room) => void }) {
 }
 
 /** The ways to describe a room in a browser. Camera scanning is in the phone app. */
-export function RoomSetup({ onRoom, onCancel }: { onRoom: (room: Room) => void; onCancel: () => void }) {
+export function RoomSetup({ onHome, onRoom, onCancel }: { onHome: (home: Home) => void; onRoom: (room: Room) => void; onCancel: () => void }) {
   const [plan, setPlan] = useState<PlanImage | null>(null);
+  const [byHand, setByHand] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -122,7 +125,13 @@ export function RoomSetup({ onRoom, onCancel }: { onRoom: (room: Room) => void; 
     }
   }
 
-  if (plan) return <PlanTracer image={plan} onRoom={onRoom} onCancel={() => setPlan(null)} />;
+  function choosePlanAgain() {
+    setPlan(null);
+    setByHand(false);
+  }
+
+  if (plan && byHand) return <PlanTracer image={plan} onRoom={onRoom} onCancel={choosePlanAgain} />;
+  if (plan) return <PlanReview image={plan} onHome={onHome} onTrace={() => setByHand(true)} onCancel={choosePlanAgain} />;
 
   return (
     <div className="setup">
@@ -132,10 +141,10 @@ export function RoomSetup({ onRoom, onCancel }: { onRoom: (room: Room) => void; 
         <p>Independent furniture, true to scale</p>
       </div>
       <main>
-        <h1>Set up your room</h1>
+        <h1>Set up your home</h1>
         <section>
           <h2>From a floor plan</h2>
-          <p>Choose an image of the plan, such as one from the property listing. It stays on your device.</p>
+          <p>Choose a picture of the plan, such as the one from the property listing. We find the rooms, doors and windows, and read the sizes. It stays on your device.</p>
           <label className="button primary">
             Choose a floor plan
             <input type="file" accept="image/*" aria-label="Floor plan image" onChange={choosePlan} />
@@ -143,14 +152,14 @@ export function RoomSetup({ onRoom, onCancel }: { onRoom: (room: Room) => void; 
           {error && <p role="alert" className="warning">{error}</p>}
         </section>
         <section>
-          <h2>From a tape measure</h2>
+          <h2>One room, from a tape measure</h2>
           <TypedSize onRoom={onRoom} />
         </section>
         <section className="phone-only">
           <h2>With your camera</h2>
           <p>Browsers can't scan rooms. Camera scanning is in the Alcove+ app, on an iPhone Pro, an iPad Pro or an Android phone with AR.</p>
         </section>
-        <button className="quiet" onClick={onCancel}>Back to the room</button>
+        <button className="quiet" onClick={onCancel}>Go back</button>
       </main>
     </div>
   );

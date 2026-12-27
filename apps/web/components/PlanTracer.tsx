@@ -3,9 +3,8 @@
 import { useState, type PointerEvent } from "react";
 import { palette, parseCm, roomCm, type Point, type Room } from "@alcove/core";
 import { planSteps, usePlanTrace, type PlanStep } from "@alcove/core/plan-trace";
+import type { PlanImage } from "@/lib/readPlan";
 import { Logo } from "./Logo";
-
-export interface PlanImage { url: string; width: number; height: number }
 
 /** How close a press must be to pick up a corner, in screen pixels. */
 const GRAB_PX = 22;

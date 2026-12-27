@@ -1,6 +1,7 @@
 [
-  { "id": "ada-sofa", "name": "Ada sofa", "category": "sofa", "pricePence": 129000, "size": { "width": 2100, "depth": 900, "height": 820 }, "packed": { "width": 2100, "depth": 900, "height": 680 }, "hasModel": true },
-  { "id": "elm-sofa", "name": "Elm sofa", "category": "sofa", "pricePence": 145000, "size": { "width": 1800, "depth": 880, "height": 800 }, "packed": { "width": 1800, "depth": 880, "height": 740 }, "hasModel": false },
-  { "id": "wren-chair", "name": "Wren chair", "category": "armchair", "pricePence": 64000, "size": { "width": 780, "depth": 820, "height": 850 }, "hasModel": false },
-  { "id": "moss-chair", "name": "Moss chair", "category": "armchair", "pricePence": 58000, "size": { "width": 720, "depth": 760, "height": 780 }, "hasModel": false }
+  { "id": "ada-sofa", "name": "Ada sofa", "category": "sofa", "pricePence": 129000, "size": { "width": 1571, "depth": 658, "height": 797 }, "hasModel": true },
+  { "id": "elm-sofa", "name": "Elm sofa", "category": "sofa", "pricePence": 145000, "size": { "width": 1807, "depth": 818, "height": 709 }, "hasModel": true },
+  { "id": "wren-chair", "name": "Wren chair", "category": "armchair", "pricePence": 64000, "size": { "width": 820, "depth": 987, "height": 1023 }, "hasModel": true },
+  { "id": "moss-chair", "name": "Moss chair", "category": "armchair", "pricePence": 58000, "size": { "width": 673, "depth": 664, "height": 1059 }, "hasModel": true },
+  { "id": "hazel-table", "name": "Hazel coffee table", "category": "table", "pricePence": 42000, "size": { "width": 600, "depth": 1202, "height": 390 }, "hasModel": true }
 ]

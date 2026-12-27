@@ -1,6 +1,6 @@
 # Alcove+ prototype
 
-A prototype of the "see it in your room" moment. The web app shows a 2D floor plan and a 3D room that stay in sync, with live fit checks and suggested layouts within a budget. The iPhone and Android app measures a real room and shows furniture in it through the camera.
+A prototype of the "see it in your room" moment. The web app reads a picture of a floor plan, builds the whole floor in 3D and lets you walk from room to room. The 2D plan and 3D view stay in sync, with live fit checks and suggested layouts within a budget. The iPhone and Android app measures a real room and shows furniture in it through the camera.
 
 ## Layout
 
@@ -9,9 +9,9 @@ A prototype of the "see it in your room" moment. The web app shows a 2D floor pl
 | `apps/web` | Floor plan, 3D room, shopper screens | Next.js, Three.js, React Three Fiber, Konva |
 | `apps/mobile` | iPhone and Android app | Expo, React Native |
 | `apps/mobile/modules/alcove-ar` | Scanning and AR | RoomPlan and AR Quick Look (Swift), ARCore and SceneView (Kotlin) |
-| `packages/core` | Shared types, sample products, room state, scan clean-up, fit and collision checks | Clipper2 (`clipper2-ts`), Zustand |
+| `packages/core` | Shared types, sample products, room state, floor plan reading, walking routes, scan clean-up, fit and collision checks | Clipper2 (`clipper2-ts`), Zustand |
 | `services/layout` | Layout and budget optimiser, floor-plan image reading | FastAPI, OR-Tools, OpenCV |
-| `pipeline` | Turns a maker's 3D file into checked, compressed models | Blender, glTF Transform, Meshopt, KTX2 |
+| `pipeline` | Turns a maker's 3D file into checked, compressed models | Blender, glTF Transform, Meshopt |
 | `assets/raw` | Maker files going into the pipeline | |
 | `assets/brand` | Logo and mark, as SVG and PNG | |
 
@@ -43,7 +43,20 @@ npm run dev
 
 On the floor plan, drag to move a piece, double-click to turn it and right-click to remove it. The list under the plan has Turn and Remove buttons too.
 
-"Set up your room" (later "Change room") lets you trace a floor plan image or type a size, for a rectangle or an L-shape. The room, furniture and colours are saved in that browser only. Use a straight-on image, not an angled photo; for a PDF, take a screenshot.
+The 3D view has three modes. "Room" shows one room from outside, "Whole floor" shows every room from above, and "Walk through" puts you at eye level: drag to look, tap the floor to walk, or use the arrow keys and WASD. Choosing another room walks you there through the doors.
+
+"Set up your home" (later "Change home") takes a floor plan image, or a typed size for one room. The home, furniture and colours are saved in that browser only.
+
+## Reading a floor plan
+
+Choose a picture and the app finds the rooms, doors, windows, archways and bay windows, and reads the printed names and sizes. It all runs in the browser, so the plan is never uploaded. You then see what it found, and can rename, join or remove rooms, or type one real width to correct every size.
+
+- **Works best with** a straight-on image that has solid dark walls, like most UK property listings. For a PDF, take a screenshot.
+- **Often needs correcting** with hand-drawn plans. Photos taken at an angle and plans with hollow, outlined walls may not work. You can trace one room by hand instead.
+- **Without printed sizes**, the scale is judged from the width of the doors.
+- **Not on the plan, so typical values are used:** ceiling height, window and sill heights, curtains, kitchen units and bathroom fittings.
+
+The code is in `packages/core/src/floorplan` (walls and rooms) and `apps/web/lib/readPlan.ts` (printed words, using Tesseract). `npm run dev` and `npm run build` copy Tesseract's files into `apps/web/public/ocr`, which isn't committed.
 
 The doorway check compares a piece's slimmest side with the narrowest doorway. It treats each piece as a solid box and doesn't check turns in halls or on stairs. If a piece ships smaller than its full size (legs off, or in parts), add `packed` to it in `products.json`.
 
@@ -96,6 +109,6 @@ A piece without a 3D model is shown as a plain sofa or chair shape at its stated
 4. Set `hasModel` to `true` for that product.
 5. Add it to `apps/mobile/src/models.ios.ts` and `models.android.ts` to bundle it with the phone app.
 
-A model is not published if it is more than 1 cm off the stated size, or over the triangle and file-size budgets. Models with textures also need [KTX-Software](https://github.com/KhronosGroup/KTX-Software/releases) on the PATH. Set `BLENDER_PATH` if Blender is not in its default folder.
+A model is not published if it is more than 1 cm off the stated size, or over the triangle and file-size budgets. Set `BLENDER_PATH` if Blender is not in its default folder.
 
-`assets/raw/ada-sofa.glb` is a stand-in made by `pipeline/blender/make_sample_sofa.py`.
+The five sample pieces are stand-ins, not makers' furniture. They, the floor and wall materials and the room lighting come from [Poly Haven](https://polyhaven.com) and are free to use (CC0).

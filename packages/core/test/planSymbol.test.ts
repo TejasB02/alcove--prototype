@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { describeFit, products, seatOf } from "../src";
 
 it("every seat stays inside its piece", () => {
-  for (const product of products) {
+  for (const product of products.filter((p) => p.category !== "table")) {
     const seat = seatOf(product)!;
     expect(seat.width).toBeGreaterThan(0);
     expect(seat.x + seat.width).toBeLessThan(product.size.width);
@@ -18,6 +18,6 @@ it("says why a piece doesn't fit", () => {
   const good = { fits: true, insideRoom: true, collidesWith: [], blocks: [] };
   expect(describeFit(good)).toBe("Fits the room");
   expect(describeFit({ ...good, fits: false, insideRoom: false })).toBe("Goes outside the room");
-  expect(describeFit({ ...good, fits: false, collidesWith: ["a"] })).toBe("Overlaps another piece");
+  expect(describeFit({ ...good, fits: false, collidesWith: ["a"] })).toBe("Overlaps something else");
   expect(describeFit({ ...good, fits: false, blocks: ["door"] })).toBe("Blocks the door");
 });

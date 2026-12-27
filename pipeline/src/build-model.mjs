@@ -3,20 +3,21 @@
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NodeIO, getBounds } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
-import { dedup, meshopt, prune, simplify, weld } from "@gltf-transform/functions";
+import { dedup, meshopt, prune, simplify, textureCompress, weld } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
+import sharp from "sharp";
 
 const require = createRequire(import.meta.url);
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const BLENDER = process.env.BLENDER_PATH ?? "C:/Program Files/Blender Foundation/Blender 4.3/blender.exe";
 const TOLERANCE_MM = 10;
 const LEVELS = {
-  light: { triangles: 5_000, bytes: 500_000, error: 0.02 },
-  full: { triangles: 50_000, bytes: 3_000_000, error: 0.001 },
+  light: { triangles: 5_000, bytes: 500_000, error: 0.02, pixels: 256 },
+  full: { triangles: 50_000, bytes: 3_000_000, error: 0.001, pixels: 1024 },
 };
 
 function run(command, args) {
@@ -55,7 +56,7 @@ if (!source) throw new Error(`No file for ${id} in assets/raw`);
 
 const work = join(ROOT, "assets/build", id);
 mkdirSync(work, { recursive: true });
-let master = join(work, "master.glb");
+const master = join(work, "master.glb");
 // --python-exit-code makes a failing script fail the build; Blender exits 0 by default.
 run(BLENDER, ["--background", "--factory-startup", "--python-exit-code", "1", "--python", join(ROOT, "pipeline/blender/prepare.py"), "--", source, work]);
 
@@ -67,16 +68,6 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 const original = await io.read(master);
 checkSize(original, product.size);
 
-if (original.getRoot().listTextures().length > 0) {
-  // Needs KTX-Software on the PATH: https://github.com/KhronosGroup/KTX-Software/releases
-  const cli = join(dirname(require.resolve("@gltf-transform/cli/package.json")), "bin/cli.js");
-  const resized = join(work, "resized.glb");
-  const compressed = join(work, "ktx2.glb");
-  run(process.execPath, [cli, "resize", master, resized, "--width", "2048", "--height", "2048"]);
-  run(process.execPath, [cli, "etc1s", resized, compressed]);
-  master = compressed;
-}
-
 // Build and check every level before publishing any of them.
 const built = [];
 for (const [level, budget] of Object.entries(LEVELS)) {
@@ -84,7 +75,12 @@ for (const [level, budget] of Object.entries(LEVELS)) {
   await document.transform(dedup(), weld());
   const ratio = Math.min(1, budget.triangles / triangleCount(document));
   if (ratio < 1) await document.transform(simplify({ simplifier: MeshoptSimplifier, ratio, error: budget.error }));
-  await document.transform(prune(), meshopt({ encoder: MeshoptEncoder }));
+  // JPEG, because the Android viewer and older phones can't open newer image types.
+  await document.transform(
+    textureCompress({ encoder: sharp, targetFormat: "jpeg", resize: [budget.pixels, budget.pixels], quality: 85 }),
+    prune(),
+    meshopt({ encoder: MeshoptEncoder }),
+  );
   const file = join(work, `${level}.glb`);
   await io.write(file, document);
 

@@ -46,7 +46,7 @@ export function checkFit(room: Room, piece: PlacedPiece, others: PlacedPiece[]):
   const shape = footprint(piece.placement, piece.size);
   const outside = Math.abs(areaPaths(difference([shape], [room.outline], FillRule.NonZero)));
   const insideRoom = outside <= TOLERANCE_MM2 && piece.size.height <= room.height;
-  const collidesWith = others
+  const collidesWith = [...others, ...(room.fittings ?? [])]
     .filter((o) => o.placement.id !== piece.placement.id)
     .filter((o) => overlaps(shape, footprint(o.placement, o.size)))
     .map((o) => o.placement.id);
@@ -63,5 +63,5 @@ export function checkFit(room: Room, piece: PlacedPiece, others: PlacedPiece[]):
 export function describeFit({ fits, insideRoom, collidesWith }: FitResult): string {
   if (fits) return "Fits the room";
   if (!insideRoom) return "Goes outside the room";
-  return collidesWith.length > 0 ? "Overlaps another piece" : "Blocks the door";
+  return collidesWith.length > 0 ? "Overlaps something else" : "Blocks the door";
 }

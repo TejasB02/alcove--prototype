@@ -44,8 +44,11 @@ def test_respects_budget_walls_door_and_overlaps():
 
 
 def test_budget_limits_choice():
-    placements = solve(room(4200, 3600), 60_000)
-    assert [p["productId"] for p in placements] == ["moss-chair"]
+    budget = 60_000
+    affordable = [p for p in PRODUCTS if p["pricePence"] <= budget]
+    # Two pieces cost more than this, so it has to choose the one that fills the most floor.
+    best = max(affordable, key=lambda p: p["size"]["width"] * p["size"]["depth"])
+    assert [p["productId"] for p in solve(room(4200, 3600), budget)] == [best["id"]]
 
 
 def test_nothing_fits_in_a_cupboard():

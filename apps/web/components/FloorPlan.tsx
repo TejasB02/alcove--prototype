@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Group, Layer, Line, Rect, Stage, Text } from "react-konva";
-import { labelNeedsFlip, palette, seatOf } from "@alcove/core";
-import { extent, fitOf, productOf, useRoom } from "@alcove/core/store";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Arc, Group, Layer, Line, Rect, Shape, Stage, Text } from "react-konva";
+import { labelNeedsFlip, originOf, palette, roomAt, roomIn, seatOf, wallsPlan, type Home, type HomeRoom, type Opening, type Placement } from "@alcove/core";
+import { extent, fitOf, layoutOf, productOf, useRoom } from "@alcove/core/store";
 
-/** Space round the room for its dimensions, in screen pixels. */
-const MARGIN = 56;
+/** Space round the home for its dimensions, in screen pixels. */
+const MARGIN = 50;
 const FONT = "Cabin Variable";
 
 /** A dimension line ending in the same brass crosses as the logo. */
@@ -15,20 +15,50 @@ function Dimension({ length, label, vertical = false }: { length: number; label:
     <Line key={`${at}a`} points={[at - 7, 0, at + 7, 0]} stroke={palette.brass} strokeWidth={1.5} />,
     <Line key={`${at}b`} points={[at, -7, at, 7]} stroke={palette.brass} strokeWidth={1.5} />,
   ];
+  // Short lengths have their label beside the line instead of in the middle of it.
+  const roomy = length > 90;
   return (
     <Group rotation={vertical ? -90 : 0} listening={false}>
-      <Line points={[0, 0, length / 2 - 34, 0]} stroke={palette.brass} strokeWidth={1} />
-      <Line points={[length / 2 + 34, 0, length, 0]} stroke={palette.brass} strokeWidth={1} />
+      <Line points={[0, 0, roomy ? length / 2 - 34 : length, 0]} stroke={palette.brass} strokeWidth={1} />
+      {roomy && <Line points={[length / 2 + 34, 0, length, 0]} stroke={palette.brass} strokeWidth={1} />}
       {cross(0)}
       {cross(length)}
-      <Text text={label} width={length} align="center" y={-7} fontSize={14} fontFamily={FONT} fill={palette.navy} />
+      <Text text={label} width={120} x={length / 2 - 60} align="center" y={roomy ? -7 : -24} fontSize={14} fontFamily={FONT} fill={palette.navy} />
     </Group>
   );
 }
 
-/** Drag to move, double-click to turn, right-click to remove. */
+/** Glass is drawn as three lines, and a door as a leaf with the curve it swings through. */
+function OpeningMark({ opening, home, thin }: { opening: Opening; home: Home; thin: number }) {
+  const { x1, y1, x2, y2, kind, thickness, swing, rooms } = opening;
+  if (kind === "opening") return null;
+  const length = Math.hypot(x2 - x1, y2 - y1);
+  const degrees = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+  if (kind === "window") {
+    const half = Math.max(thickness, 120) / 2;
+    return (
+      <Group x={x1} y={y1} rotation={degrees} listening={false}>
+        <Rect y={-half} width={length} height={2 * half} fill={palette.paper} stroke={palette.navy} strokeWidth={thin} />
+        <Line points={[0, 0, length, 0]} stroke={palette.navy} strokeWidth={thin} />
+      </Group>
+    );
+  }
+  const [nx, ny] = [-(y2 - y1) / length, (x2 - x1) / length];
+  const reach = thickness / 2 + 150;
+  const side = roomAt(home, { x: (x1 + x2) / 2 + nx * reach, y: (y1 + y2) / 2 + ny * reach })?.id === (swing?.into ?? rooms[0]) ? 1 : -1;
+  const fromEnd = swing?.hinge === "end";
+  return (
+    <Group x={fromEnd ? x2 : x1} y={fromEnd ? y2 : y1} rotation={degrees} scaleX={fromEnd ? -1 : 1} scaleY={side} listening={false}>
+      <Line points={[0, 0, 0, length]} stroke={palette.navy} strokeWidth={thin * 2} />
+      <Arc innerRadius={length} outerRadius={length} angle={90} stroke={palette.brass} strokeWidth={thin} />
+    </Group>
+  );
+}
+
+/** Drag to move, double-click to turn, right-click to remove. Pressing another room goes into it. */
 export default function FloorPlan() {
-  const { room, placements, move, rotate, remove } = useRoom();
+  const state = useRoom();
+  const { home, activeRoom, enterRoom, room, placements, move, rotate, remove } = state;
   const container = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ width: 0, height: 0 });
   const [, setFontReady] = useState(false);
@@ -43,59 +73,106 @@ export default function FloorPlan() {
     return () => observer.disconnect();
   }, []);
 
+  const walls = useMemo(() => wallsPlan(home, 180), [home]);
+  const all = { outline: walls.outside.flat() };
+  const corner = originOf(all as HomeRoom);
+  const whole = extent(all);
+  const scale = Math.max(0.001, Math.min((view.width - 2 * MARGIN) / whole.width, (view.height - 2 * MARGIN) / whole.depth));
+  const [left, top] = [(view.width - whole.width * scale) / 2 - corner.x * scale, (view.height - whole.depth * scale) / 2 - corner.y * scale];
+  const active = roomIn(home, activeRoom);
+  const origin = originOf(active);
   const { width, depth } = extent(room);
-  const scale = Math.max(0.001, Math.min((view.width - 2 * MARGIN) / width, (view.height - 2 * MARGIN) / depth));
-  const [left, top] = [(view.width - width * scale) / 2, (view.height - depth * scale) / 2];
   // A steady size on screen, but never too big for a small chair.
   const fontSize = Math.min(13 / scale, 165);
+  const thin = Math.min(1.2 / scale, 24);
   const cm = (mm: number) => `${Math.round(mm / 10)} cm`;
+  const cursor = (name: string) => { container.current!.style.cursor = name; };
+
+  const pieceShape = (placement: Placement, fits: boolean) => {
+    const product = productOf(placement);
+    const { size, name } = product;
+    const seat = seatOf(product);
+    return (
+      <>
+        <Rect width={size.width} height={size.depth} cornerRadius={50} fill={fits ? palette.navy : palette.warning} stroke={palette.paper} strokeWidth={16} />
+        {seat && <Rect x={seat.x} y={seat.y} width={seat.width} height={seat.depth} cornerRadius={[30, 30, 50, 50]} stroke={fits ? palette.brass : palette.ivory} strokeWidth={12} />}
+        <Text text={name} x={size.width / 2} y={(size.depth + (seat?.y ?? 0)) / 2} offsetX={size.width / 2} offsetY={(seat?.depth ?? size.depth) / 2} rotation={labelNeedsFlip(placement.rotation) ? 180 : 0} width={size.width} height={seat?.depth ?? size.depth} padding={seat ? seat.x : 0} align="center" verticalAlign="middle" fontSize={fontSize} fontFamily={FONT} fill={palette.ivory} />
+      </>
+    );
+  };
+  const spotOf = (placement: Placement) => {
+    const { size } = productOf(placement);
+    return { x: placement.x, y: placement.y, rotation: placement.rotation, offsetX: size.width / 2, offsetY: size.depth / 2 };
+  };
 
   return (
     <div ref={container} className="canvas" data-testid="floor-plan">
       <Stage width={view.width} height={view.height}>
-        <Layer x={left} y={top}>
-          <Group y={-28}><Dimension length={width * scale} label={cm(width)} /></Group>
-          <Group x={-28} y={depth * scale}><Dimension vertical length={depth * scale} label={cm(depth)} /></Group>
+        <Layer listening={false}>
+          <Group x={left + origin.x * scale} y={top + corner.y * scale - 22}><Dimension length={width * scale} label={cm(width)} /></Group>
+          <Group x={left + corner.x * scale - 22} y={top + (origin.y + depth) * scale}><Dimension vertical length={depth * scale} label={cm(depth)} /></Group>
         </Layer>
         <Layer x={left} y={top} scaleX={scale} scaleY={scale}>
-          <Line points={room.outline.flatMap((p) => [p.x, p.y])} closed listening={false} fill={palette.paper} stroke={palette.navy} strokeWidth={70} />
-          {room.keepClear.map((k) => (
-            <Group key={k.id} x={k.x} y={k.y} listening={false}>
-              <Rect width={k.width} height={k.depth} fill={palette.ivory} dash={[70, 50]} stroke={palette.brass} strokeWidth={14} />
-              <Text text="Door" width={k.width} height={k.depth} align="center" verticalAlign="middle" fontSize={fontSize} fontFamily={FONT} fill={palette.muted} />
-            </Group>
-          ))}
-          {placements.map((placement) => {
-            const product = productOf(placement);
-            const { name, size } = product;
-            const { fits } = fitOf(room, placement, placements);
-            const seat = seatOf(product);
-            const edge = fits ? palette.brass : palette.ivory;
+          {home.rooms.map((r) => {
+            const isActive = r.id === active.id;
+            const at = originOf(r);
+            const size = extent(r);
             return (
-              <Group
-                key={placement.id}
-                x={placement.x}
-                y={placement.y}
-                offsetX={size.width / 2}
-                offsetY={size.depth / 2}
-                rotation={placement.rotation}
-                draggable
-                onDragMove={(e) => move(placement.id, e.target.x(), e.target.y())}
-                onDblClick={() => rotate(placement.id)}
-                onDblTap={() => rotate(placement.id)}
-                onContextMenu={(e) => {
-                  e.evt.preventDefault();
-                  remove(placement.id);
-                }}
-                onMouseEnter={() => { container.current!.style.cursor = "grab"; }}
-                onMouseLeave={() => { container.current!.style.cursor = ""; }}
-              >
-                <Rect width={size.width} height={size.depth} cornerRadius={50} fill={fits ? palette.navy : palette.warning} stroke={palette.paper} strokeWidth={16} />
-                {seat && <Rect x={seat.x} y={seat.y} width={seat.width} height={seat.depth} cornerRadius={[30, 30, 50, 50]} stroke={edge} strokeWidth={12} />}
-                <Text text={name} x={size.width / 2} y={(size.depth + (seat?.y ?? 0)) / 2} offsetX={size.width / 2} offsetY={(seat?.depth ?? size.depth) / 2} rotation={labelNeedsFlip(placement.rotation) ? 180 : 0} width={size.width} height={seat?.depth ?? size.depth} padding={seat ? seat.x : 0} align="center" verticalAlign="middle" fontSize={fontSize} fontFamily={FONT} fill={palette.ivory} />
+              <Group key={r.id} onClick={() => enterRoom(r.id)} onTap={() => enterRoom(r.id)} onMouseEnter={() => cursor(isActive ? "" : "pointer")} onMouseLeave={() => cursor("")}>
+                <Line points={r.outline.flatMap((p) => [p.x, p.y])} closed fill={isActive ? palette.paper : palette.ivory} />
+                {!isActive && <Text text={r.name} x={at.x} y={at.y} width={size.width} height={size.depth} align="center" verticalAlign="middle" fontSize={fontSize} fontFamily={FONT} fill={palette.muted} listening={false} />}
               </Group>
             );
           })}
+          <Shape
+            listening={false}
+            fill={palette.navy}
+            sceneFunc={(g, shape) => {
+              g.beginPath();
+              for (const path of walls.walls) {
+                path.forEach((p, i) => (i === 0 ? g.moveTo(p.x, p.y) : g.lineTo(p.x, p.y)));
+                g.closePath();
+              }
+              g.fillShape(shape);
+            }}
+          />
+          {home.openings.map((o) => <OpeningMark key={o.id} opening={o} home={home} thin={thin} />)}
+          {home.rooms.filter((r) => r.id !== active.id).map((r) => {
+            const at = originOf(r);
+            return (
+              <Group key={r.id} x={at.x} y={at.y} opacity={0.35} listening={false}>
+                {layoutOf(state, r.id).placements.map((p) => {
+                  const { size } = productOf(p);
+                  return <Group key={p.id} {...spotOf(p)}><Rect width={size.width} height={size.depth} cornerRadius={50} fill={palette.navy} /></Group>;
+                })}
+              </Group>
+            );
+          })}
+          <Group x={origin.x} y={origin.y}>
+            {room.keepClear.map((k) => (
+              <Rect key={k.id} x={k.x} y={k.y} width={k.width} height={k.depth} listening={false} dash={[70, 50]} stroke={palette.brass} strokeWidth={14} />
+            ))}
+            {placements.map((placement) => {
+              return (
+                <Group
+                  key={placement.id}
+                  {...spotOf(placement)}
+                  draggable
+                  onDragMove={(e) => move(placement.id, e.target.x(), e.target.y())}
+                  onDblClick={() => rotate(placement.id)}
+                  onDblTap={() => rotate(placement.id)}
+                  onContextMenu={(e) => {
+                    e.evt.preventDefault();
+                    remove(placement.id);
+                  }}
+                  onMouseEnter={() => cursor("grab")}
+                  onMouseLeave={() => cursor("")}
+                >
+                  {pieceShape(placement, fitOf(room, placement, placements).fits)}
+                </Group>
+              );
+            })}
+          </Group>
         </Layer>
       </Stage>
     </div>

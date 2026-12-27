@@ -20,7 +20,7 @@ describe("freeSpot", () => {
   });
 
   it("puts the back of the first piece against the middle of the longest wall", () => {
-    expect(freeSpot({ ...sampleRoom, keepClear: [] }, sofa.size, [])).toEqual({ x: 2100, y: 450, rotation: 0 });
+    expect(freeSpot({ ...sampleRoom, keepClear: [] }, sofa.size, [])).toEqual({ x: 2100, y: 329, rotation: 0 });
   });
 
   it("faces the viewer when a far wall is long enough", () => {
@@ -47,9 +47,9 @@ describe("the shared room", () => {
   it("adds each piece somewhere it fits", () => {
     for (const p of products.slice(1)) useRoom.getState().add(p.id);
     const { room, placements } = useRoom.getState();
-    expect(placements).toHaveLength(4);
+    expect(placements).toHaveLength(5);
     expect(placements.every((p) => fitOf(room, p, placements).fits)).toBe(true);
-    expect(new Set(placements.map((p) => p.id)).size).toBe(4);
+    expect(new Set(placements.map((p) => p.id)).size).toBe(5);
   });
 
   it("knows the sample room from the shopper's own", () => {

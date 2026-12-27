@@ -1,4 +1,4 @@
-/** Wall and floor choices for the 3D view. Several shades make floorboards; one makes a plain floor. */
+/** Wall and floor choices for the 3D view. Floors are photographed materials in public/materials. */
 export const wallFinishes = [
   { id: "claret", name: "Claret", colour: "#6b3840" },
   { id: "plaster", name: "Plaster pink", colour: "#d9b3a0" },
@@ -8,11 +8,14 @@ export const wallFinishes = [
   { id: "chalk", name: "Chalk white", colour: "#f1ede4" },
 ];
 
+/** `metres` is how much floor one copy of the picture covers. `colour` is for the swatch and while the picture loads. */
 export const floorFinishes = [
-  { id: "oak", name: "Oak", shades: ["#b98d5c", "#c29767", "#b28553", "#bd9160", "#c69c6d", "#b58a58", "#c09463", "#ae8250"] },
-  { id: "walnut", name: "Walnut", shades: ["#6b4630", "#75503a", "#62402b", "#704a34", "#7a553e", "#664330", "#724d37", "#5f3d29"] },
-  { id: "ash", name: "Pale ash", shades: ["#d6c7ae", "#ddcfb8", "#cfbfa5", "#d9cab2", "#e0d3bd", "#d2c3aa", "#dbcdb5", "#ccbca2"] },
-  { id: "wool", name: "Wool carpet", shades: ["#bdb3a3"] },
+  { id: "herringbone", name: "Oak herringbone", colour: "#8f6b45", metres: 3.4 },
+  { id: "oak", name: "Oak boards", colour: "#b39770", metres: 1.7 },
+  { id: "walnut", name: "Walnut boards", colour: "#5a3c28", metres: 1.7 },
+  { id: "chequer", name: "Chequered marble", colour: "#77716d", metres: 1.6 },
+  { id: "limestone", name: "Limestone", colour: "#cdc6b8", metres: 2 },
+  { id: "wool", name: "Wool carpet", colour: "#d8cbb8", metres: 0.5 },
 ];
 
 const pick = <T extends { id: string }>(finishes: T[], id: string): T => finishes.find((f) => f.id === id) ?? finishes[0]!;

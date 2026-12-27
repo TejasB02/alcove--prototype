@@ -55,14 +55,15 @@ function corner(a: Segment, b: Segment): Point {
   return distance(meeting, join) > LARGEST_GAP_MM ? join : meeting;
 }
 
-/** A square as deep as the door is wide, on the room side of the door. */
-function doorSwing(door: Segment, index: number, outline: Point[]): KeepClear {
+/** The floor a door needs, on the room side of it: a square as deep as the door is wide, unless told otherwise. */
+export function doorSwing(door: Segment, index: number, outline: Point[], reach?: number): KeepClear {
   const width = distance(start(door), end(door));
+  const deep = Math.min(reach ?? width, width);
   const normal = { x: -(door.y2 - door.y1) / width, y: (door.x2 - door.x1) / width };
   const mid = middle(start(door), end(door));
   const probe = { x: Math.round(mid.x + (normal.x * width) / 2), y: Math.round(mid.y + (normal.y * width) / 2) };
   const side = pointInPolygon(probe, outline) === PointInPolygonResult.IsOutside ? -1 : 1;
-  const depth = { x: normal.x * width * side, y: normal.y * width * side };
+  const depth = { x: normal.x * deep * side, y: normal.y * deep * side };
   const xs = [door.x1, door.x2, door.x1 + depth.x, door.x2 + depth.x];
   const ys = [door.y1, door.y2, door.y1 + depth.y, door.y2 + depth.y];
   const [x, y] = [Math.round(Math.min(...xs)), Math.round(Math.min(...ys))];

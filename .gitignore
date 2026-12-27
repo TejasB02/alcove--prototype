@@ -2,7 +2,7 @@ node_modules/
 .next/
 *.tsbuildinfo
 next-env.d.ts
-apps/web/public/basis/
+apps/web/public/ocr/
 .venv/
 __pycache__/
 .pytest_cache/

@@ -22,7 +22,7 @@ export function Finishes() {
   return (
     <div className="finishes">
       <Swatches label="Walls" name="walls" choices={wallFinishes} chosen={wallFinish(finish.walls).id} onChoose={(walls) => setFinish({ walls })} />
-      <Swatches label="Floor" name="floor" choices={floorFinishes.map((f) => ({ ...f, colour: f.shades[0]! }))} chosen={floorFinish(finish.floor).id} onChoose={(floor) => setFinish({ floor })} />
+      <Swatches label="Floor" name="floor" choices={floorFinishes} chosen={floorFinish(finish.floor).id} onChoose={(floor) => setFinish({ floor })} />
     </div>
   );
 }

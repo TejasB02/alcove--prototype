@@ -1,182 +1,161 @@
 "use client";
 
 import { Suspense, useEffect, useMemo } from "react";
-import { CanvasTexture, DoubleSide, RepeatWrapping, Shape, SRGBColorSpace, Vector3, type PerspectiveCamera } from "three";
+import { NeutralToneMapping, Plane, Vector3, type PerspectiveCamera } from "three";
 import { Canvas, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
-import { palette, type Point, type Room } from "@alcove/core";
-import { extent, productOf, useRoom } from "@alcove/core/store";
-import { floorFinish, wallFinish } from "@/lib/finishes";
+import { footprint, originOf, roomIn, roomOf, walkMap, wallsPlan, type Home, type Placement, type Point } from "@alcove/core";
+import { extent, layoutOf, productOf, useRoom } from "@alcove/core/store";
 import { FurnitureModel, Placeholder } from "./Furniture";
+import { outerWalls, wallFaces, wallTops } from "./scene/geometry";
+import { Lighting, type Bounds } from "./scene/Lighting";
+import { SharedMaterials, useSharedMaterials } from "./scene/materials";
+import { OpeningFitting } from "./scene/Openings";
+import { RoomShell } from "./scene/RoomShell";
+import { Walker } from "./scene/Walker";
 
-const SKIRTING = 0.14;
-const DOOR_HEIGHT = 1.981;
-/** A marked door this close to a wall belongs to it. */
-const DOOR_REACH_MM = 200;
-const TILE_METRES = 1.2;
-/** Where the camera looks from, before it is moved back far enough to see the whole room. */
-const VIEW_FROM = new Vector3(0.42, 0.85, 1.3).normalize();
+export type ViewMode = "room" | "floor" | "walk";
 
-const metres = (mm: number) => mm / 1000;
+/** Where the camera looks from, before it is moved back far enough to see everything. */
+const VIEW_FROM: Record<Exclude<ViewMode, "walk">, Vector3> = {
+  room: new Vector3(0.42, 0.85, 1.3).normalize(),
+  floor: new Vector3(0.25, 1.9, 1.15).normalize(),
+};
+/** Walls are cut off here in the view of the whole floor, so every room can be seen. */
+const CUT_HEIGHT = 1.45;
+const nothing: Point[][] = [];
 
-/** Floorboards, or a plain floor when there is only one shade. Drawn once and tiled. */
-function floorTexture(shades: string[]) {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 512;
-  const g = canvas.getContext("2d")!;
-  const board = canvas.width / shades.length;
-  shades.forEach((shade, i) => {
-    g.fillStyle = shade;
-    g.fillRect(i * board, 0, board, canvas.height);
-    if (shades.length === 1) return;
-    g.fillStyle = "rgba(60, 32, 12, 0.45)";
-    g.fillRect(i * board, 0, 1.5, canvas.height);
-    g.fillRect(i * board, (i * 197) % canvas.height, board, 1.5);
-  });
-  const texture = new CanvasTexture(canvas);
-  texture.wrapS = texture.wrapT = RepeatWrapping;
-  texture.repeat.setScalar(1 / TILE_METRES);
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 8;
-  return texture;
+/** Moves the camera back until everything is in view, whatever the shape of the screen. */
+function Overview({ bounds, height, from }: { bounds: Bounds; height: number; from: Vector3 }) {
+  const camera = useThree((s) => s.camera) as PerspectiveCamera;
+  const size = useThree((s) => s.size);
+  const invalidate = useThree((s) => s.invalidate);
+  const { x, z, width, depth } = bounds;
+  useEffect(() => {
+    const middle = new Vector3(x + width / 2, height * 0.35, z + depth / 2);
+    camera.fov = 36;
+    camera.near = 0.1;
+    const upright = Math.tan((camera.fov * Math.PI) / 360);
+    const sideways = upright * (size.width / size.height);
+    const [right, up] = [new Vector3(), new Vector3()];
+    camera.position.copy(middle).add(from);
+    camera.lookAt(middle);
+    camera.updateMatrixWorld();
+    camera.matrixWorld.extractBasis(right, up, new Vector3());
+    // Each corner sets a least distance; the furthest one wins.
+    let distance = 0;
+    for (const cx of [x, x + width]) for (const cy of [0, height]) for (const cz of [z, z + depth]) {
+      const corner = new Vector3(cx, cy, cz).sub(middle);
+      const spread = Math.max(Math.abs(corner.dot(right)) / sideways, Math.abs(corner.dot(up)) / upright);
+      distance = Math.max(distance, spread + corner.dot(from));
+    }
+    camera.position.copy(middle).addScaledVector(from, distance * 1.04);
+    camera.updateProjectionMatrix();
+    invalidate();
+  }, [camera, size, x, z, width, depth, height, from, invalidate]);
+  return <OrbitControls target={[x + width / 2, height * 0.35, z + depth / 2]} maxPolarAngle={Math.PI / 2.1} enableZoom={size.width > 500} />;
 }
 
-/** A four-panel door in its frame, standing just proud of the wall. */
-function Door({ x, width }: { x: number; width: number }) {
-  const panel = { width: width * 0.32, low: DOOR_HEIGHT * 0.3, high: DOOR_HEIGHT * 0.45 };
+/** Cuts everything off at a height, like the lid of a doll's house coming off. */
+function CutAt({ height }: { height: number }) {
+  const { gl, invalidate } = useThree();
+  useEffect(() => {
+    gl.clippingPlanes = [new Plane(new Vector3(0, -1, 0), height)];
+    invalidate();
+    return () => { gl.clippingPlanes = []; };
+  }, [gl, height, invalidate]);
+  return null;
+}
+
+/** The thickness of the walls, which only shows when looking down on the whole floor. */
+function CutWalls({ home }: { home: Home }) {
+  const { cut, render } = useSharedMaterials();
+  const parts = useMemo(() => {
+    const { walls, outside } = wallsPlan(home);
+    return { tops: wallTops(walls, CUT_HEIGHT - 0.004), faces: wallFaces(outerWalls(outside, home), home.height / 1000) };
+  }, [home]);
+  useEffect(() => () => Object.values(parts).forEach((g) => g.dispose()), [parts]);
   return (
-    <group position={[x, 0, 0.014]}>
-      <mesh position-y={(DOOR_HEIGHT + 0.08) / 2} receiveShadow>
-        <planeGeometry args={[width + 0.16, DOOR_HEIGHT + 0.08]} />
-        <meshStandardMaterial color="#fffdf8" />
-      </mesh>
-      <mesh position={[0, DOOR_HEIGHT / 2, 0.004]} receiveShadow>
-        <planeGeometry args={[width, DOOR_HEIGHT]} />
-        <meshStandardMaterial color="#ded5c4" />
-      </mesh>
-      {[-1, 1].map((side) =>
-        [{ y: 0.42, h: panel.low }, { y: 1.35, h: panel.high }].map(({ y, h }) => (
-          <mesh key={`${side}${y}`} position={[side * width * 0.21, y, 0.008]} receiveShadow>
-            <planeGeometry args={[panel.width, h]} />
-            <meshStandardMaterial color="#cdc3b0" />
-          </mesh>
-        )),
+    <>
+      <mesh geometry={parts.tops} material={cut} />
+      <mesh geometry={parts.faces} material={render} receiveShadow />
+    </>
+  );
+}
+
+function Piece({ placement }: { placement: Placement }) {
+  const product = productOf(placement);
+  const box = <Placeholder product={product} />;
+  return (
+    <group position={[placement.x / 1000, 0, placement.y / 1000]} rotation-y={(-placement.rotation * Math.PI) / 180}>
+      {product.hasModel ? (
+        // Box, then light model, then full model: never an empty spinner.
+        <Suspense fallback={box}>
+          <Suspense fallback={<FurnitureModel id={product.id} detail="light" />}>
+            <FurnitureModel id={product.id} detail="full" />
+          </Suspense>
+        </Suspense>
+      ) : (
+        box
       )}
-      <mesh position={[width * 0.44, 0.95, 0.012]}>
-        <circleGeometry args={[0.03, 24]} />
-        <meshStandardMaterial color={palette.brass} />
-      </mesh>
     </group>
   );
 }
 
-/** Walls face into the room and are only drawn from that side, so the near ones never hide the furniture. */
-function Walls({ room, colour }: { room: Room; colour: string }) {
-  const corners = room.outline;
-  const next = (i: number) => corners[(i + 1) % corners.length]!;
-  const clockwise = corners.reduce((sum, p, i) => sum + p.x * next(i).y - next(i).x * p.y, 0) > 0;
-  const height = metres(room.height);
-  return corners.map((corner, i) => {
-    const [from, to] = clockwise ? [corner, next(i)] : [next(i), corner];
-    const length = Math.hypot(to.x - from.x, to.y - from.y);
-    const [ux, uy] = [(to.x - from.x) / length, (to.y - from.y) / length];
-    const along = (p: Point) => (p.x - from.x) * ux + (p.y - from.y) * uy;
-    const off = (p: Point) => Math.abs((p.x - from.x) * uy - (p.y - from.y) * ux);
-    const doors = room.keepClear.flatMap(({ id, door }) => {
-      if (!door) return [];
-      const ends = [{ x: door.x1, y: door.y1 }, { x: door.x2, y: door.y2 }];
-      const [a, b] = ends.map(along).sort((p, q) => p - q) as [number, number];
-      const onThisWall = ends.every((p) => off(p) < DOOR_REACH_MM) && a > -DOOR_REACH_MM && b < length + DOOR_REACH_MM;
-      return onThisWall && b - a > DOOR_REACH_MM ? [{ id, x: metres((a + b - length) / 2), width: metres(b - a) }] : [];
+export default function RoomScene({ mode }: { mode: ViewMode }) {
+  const state = useRoom();
+  const { home, activeRoom, enterRoom } = state;
+  const { layouts, placements, finish } = state;
+
+  const fittings = useMemo(() => Object.fromEntries(home.rooms.map((r) => [r.id, roomOf(home, r.id).fittings ?? []])), [home]);
+  const rooms = useMemo(() => {
+    const now = { home, activeRoom, layouts, placements, finish };
+    return home.rooms.map((room) => {
+      const layout = layoutOf(now, room.id);
+      const origin = originOf(room);
+      const inHome = (p: Point) => ({ x: p.x + origin.x, y: p.y + origin.y });
+      const shapes = [
+        ...layout.placements.map((p) => footprint(p, productOf(p).size)),
+        ...fittings[room.id]!.map((f) => footprint(f.placement, f.size)),
+      ].map((shape) => shape.map(inHome));
+      return { room, origin, ...layout, furniture: shapes.length > 0 ? shapes : nothing, fittings: fittings[room.id]! };
     });
-    return (
-      <group key={i} position={[metres((from.x + to.x) / 2), 0, metres((from.y + to.y) / 2)]} rotation-y={-Math.atan2(uy, ux)}>
-        <mesh position-y={height / 2} receiveShadow>
-          <planeGeometry args={[metres(length), height]} />
-          <meshStandardMaterial color={colour} roughness={0.95} />
-        </mesh>
-        <mesh position={[0, SKIRTING / 2, 0.01]} receiveShadow>
-          <planeGeometry args={[metres(length), SKIRTING]} />
-          <meshStandardMaterial color={palette.ivory} />
-        </mesh>
-        {doors.map((d) => <Door key={d.id} x={d.x} width={d.width} />)}
-      </group>
-    );
-  });
-}
+  }, [home, activeRoom, layouts, placements, finish, fittings]);
+  const map = useMemo(() => (mode === "walk" ? walkMap(home, rooms.flatMap((r) => r.furniture)) : null), [mode, home, rooms]);
 
-/** Moves the camera back until the whole room is in view, whatever the shape of the screen. */
-function FitRoom({ width, depth, height }: { width: number; depth: number; height: number }) {
-  const camera = useThree((s) => s.camera) as PerspectiveCamera;
-  const size = useThree((s) => s.size);
-  const invalidate = useThree((s) => s.invalidate);
-  useEffect(() => {
-    const middle = new Vector3(width / 2, height * 0.35, depth / 2);
-    const upright = Math.tan((camera.fov * Math.PI) / 360);
-    const sideways = upright * (size.width / size.height);
-    const [right, up] = [new Vector3(), new Vector3()];
-    camera.position.copy(middle).add(VIEW_FROM);
-    camera.lookAt(middle);
-    camera.updateMatrixWorld();
-    camera.matrixWorld.extractBasis(right, up, new Vector3());
-    // Each corner of the room sets a least distance; the furthest one wins.
-    let distance = 0;
-    for (const x of [0, width]) for (const y of [0, height]) for (const z of [0, depth]) {
-      const corner = new Vector3(x, y, z).sub(middle);
-      const spread = Math.max(Math.abs(corner.dot(right)) / sideways, Math.abs(corner.dot(up)) / upright);
-      distance = Math.max(distance, spread + corner.dot(VIEW_FROM));
-    }
-    camera.position.copy(middle).addScaledVector(VIEW_FROM, distance * 1.04);
-    camera.updateProjectionMatrix();
-    invalidate();
-  }, [camera, size, width, depth, height, invalidate]);
-  return <OrbitControls target={[width / 2, height * 0.35, depth / 2]} maxPolarAngle={Math.PI / 2.1} enableZoom={size.width > 500} />;
-}
-
-export default function RoomScene() {
-  const { room, placements, finish } = useRoom();
-  const { width, depth } = extent(room);
-  const [w, d] = [metres(width), metres(depth)];
-  const boards = useMemo(() => floorTexture(floorFinish(finish.floor).shades), [finish.floor]);
-  useEffect(() => () => boards.dispose(), [boards]);
-  const floor = useMemo(
-    () => new Shape().setFromPoints(room.outline.map((p) => ({ x: metres(p.x), y: metres(p.y) })) as never),
-    [room],
-  );
+  const shown = mode === "room" ? rooms.filter((r) => r.room.id === activeRoom) : rooms;
+  const boundsOf = (outline: Point[]): Bounds => {
+    const { x, y } = originOf({ outline } as Parameters<typeof originOf>[0]);
+    const { width, depth } = extent({ outline });
+    return { x: x / 1000, z: y / 1000, width: width / 1000, depth: depth / 1000 };
+  };
+  const everything = useMemo(() => boundsOf(home.rooms.flatMap((r) => r.outline)), [home]);
+  const inView = useMemo(() => (mode === "room" ? boundsOf(roomIn(home, activeRoom).outline) : everything), [mode, home, activeRoom, everything]);
+  const openings = mode === "room" ? home.openings.filter((o) => o.rooms.includes(activeRoom)) : home.openings;
 
   return (
-    <div className="canvas">
-      <Canvas shadows="percentage" camera={{ fov: 42 }}>
-        <hemisphereLight args={["#fff8ec", "#a98c6c", 2]} />
-        <directionalLight position={[w * 0.9, 5, d * 1.2]} intensity={2.2} color="#fff1da" castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} />
-        <mesh rotation-x={Math.PI / 2} receiveShadow>
-          <shapeGeometry args={[floor]} />
-          <meshStandardMaterial map={boards} side={DoubleSide} roughness={0.8} />
-        </mesh>
-        <Walls room={room} colour={wallFinish(finish.walls).colour} />
-        {placements.map((placement) => {
-          const product = productOf(placement);
-          const box = <Placeholder product={product} />;
-          return (
-            <group
-              key={placement.id}
-              position={[metres(placement.x), 0, metres(placement.y)]}
-              rotation-y={(-placement.rotation * Math.PI) / 180}
-            >
-              {product.hasModel ? (
-                // Box, then light model, then full model: never an empty spinner.
-                <Suspense fallback={box}>
-                  <Suspense fallback={<FurnitureModel id={product.id} detail="light" />}>
-                    <FurnitureModel id={product.id} detail="full" />
-                  </Suspense>
-                </Suspense>
-              ) : (
-                box
-              )}
+    <div className={`canvas ${mode === "walk" ? "walking" : ""}`} data-testid="room-view">
+      <Canvas shadows="percentage" frameloop="demand" dpr={[1, 2]} gl={{ toneMapping: NeutralToneMapping, toneMappingExposure: 1 }}>
+        {mode === "walk" && <color attach="background" args={["#e8eef2"]} />}
+        <Lighting home={home} roomId={activeRoom} bounds={inView} fromAbove={mode === "floor"} />
+        <SharedMaterials>
+          {shown.map(({ room, finish: chosen, furniture, fittings: inRoom, origin, placements: pieces }) => (
+            <group key={room.id}>
+              <RoomShell room={room} home={home} finish={chosen} furniture={furniture} fittings={inRoom} roofed={mode !== "floor"} seeThrough={mode === "room"} />
+              <group position={[origin.x / 1000, 0, origin.y / 1000]}>
+                {pieces.map((p) => <Piece key={p.id} placement={p} />)}
+              </group>
             </group>
-          );
-        })}
-        <FitRoom width={w} depth={d} height={metres(room.height)} />
+          ))}
+          {openings.map((o) => <OpeningFitting key={o.id} opening={o} home={home} seenFrom={mode === "room" ? activeRoom : null} />)}
+          {mode === "floor" && <CutWalls home={home} />}
+        </SharedMaterials>
+        {mode === "floor" && <CutAt height={CUT_HEIGHT} />}
+        {mode === "walk" && map ? (
+          <Walker home={home} map={map} roomId={activeRoom} onRoom={enterRoom} />
+        ) : (
+          <Overview key={mode} bounds={inView} height={mode === "floor" ? CUT_HEIGHT : home.height / 1000} from={VIEW_FROM[mode === "floor" ? "floor" : "room"]} />
+        )}
       </Canvas>
     </div>
   );

@@ -1,20 +1,27 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
-import { checkDoorway, describeFit, doorwayCm, doorwayWidth, formatPounds, parseCm, products, type Product } from "@alcove/core";
+import { useEffect, useRef, useState } from "react";
+import { checkDoorway, describeFit, doorwayCm, doorwayWidth, formatPounds, parseCm, products, roomIn, type Product } from "@alcove/core";
 import { extent, fitOf, productOf, useRoom } from "@alcove/core/store";
 import { canViewInRoom, viewInRoom } from "@/lib/ar";
-import { keepRoomSaved } from "@/lib/savedRoom";
+import { keepHomeSaved } from "@/lib/savedHome";
 import { suggestLayout } from "@/lib/suggestLayout";
 import { Finishes } from "./Finishes";
 import { Logo } from "./Logo";
 import { ProductSymbol } from "./ProductSymbol";
+import type { ViewMode } from "./RoomScene";
 import { RoomSetup } from "./RoomSetup";
 
 // Both views need browser canvas APIs, so they never render on the server.
 const FloorPlan = dynamic(() => import("./FloorPlan"), { ssr: false });
 const RoomScene = dynamic(() => import("./RoomScene"), { ssr: false });
+
+const views: { mode: ViewMode; name: string; help: string }[] = [
+  { mode: "room", name: "Room", help: "Drag to look around" },
+  { mode: "floor", name: "Whole floor", help: "Drag to look around" },
+  { mode: "walk", name: "Walk through", help: "Drag to look, tap the floor to walk" },
+];
 
 const BUDGET_PENCE = 200_000;
 
@@ -22,20 +29,23 @@ const cm = (mm: number) => Math.round(mm / 10);
 const sizeText = ({ size }: Product) => `${cm(size.width)} × ${cm(size.depth)} × ${cm(size.height)} cm`;
 
 export function Workspace() {
-  const { room, isOwnRoom, placements, accessWidth, setAccessWidth, setRoom, add, rotate, remove, replaceAll } = useRoom();
+  const { home, activeRoom, enterRoom, setHome, room, isOwnRoom, placements, accessWidth, setAccessWidth, setRoom, add, rotate, remove, replaceAll } = useRoom();
   const [settingUp, setSettingUp] = useState(false);
   const [doorwayText, setDoorwayText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<ViewMode>("room");
   const [bigView, setBigView] = useState(false);
   const [canView, setCanView] = useState(false);
+  const roomButtons = useRef<HTMLSpanElement>(null);
   const { width, depth } = extent(room);
   const doorway = doorwayWidth(room, null);
+  const view = views.find((v) => v.mode === mode)!;
 
   // Only the browser knows, so the button appears just after the page loads.
   useEffect(() => setCanView(canViewInRoom()), []);
 
   useEffect(() => {
-    const stopSaving = keepRoomSaved();
+    const stopSaving = keepHomeSaved();
     const saved = useRoom.getState().accessWidth;
     if (saved) setDoorwayText(String(saved / 10));
     return stopSaving;
@@ -47,6 +57,13 @@ export function Workspace() {
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [bigView]);
+
+  // Keeps the current room's button in sight when there are more rooms than fit across.
+  useEffect(() => {
+    const bar = roomButtons.current;
+    const button = bar?.querySelector<HTMLElement>("[aria-pressed=true]");
+    if (bar && button) bar.scrollTo({ left: button.offsetLeft - bar.offsetLeft - (bar.clientWidth - button.offsetWidth) / 2, behavior: "smooth" });
+  }, [activeRoom, home, settingUp]);
 
   function showSetup(show: boolean) {
     setSettingUp(show);
@@ -74,6 +91,11 @@ export function Workspace() {
     return (
       <RoomSetup
         onCancel={() => showSetup(false)}
+        onHome={(next) => {
+          setHome(next);
+          setMode("walk");
+          showSetup(false);
+        }}
         onRoom={(next) => {
           setRoom(next);
           showSetup(false);
@@ -87,12 +109,13 @@ export function Workspace() {
       <header className="rail">
         <h1><Logo /></h1>
         <section className="rail-room">
-          <h2>{isOwnRoom ? "Your room" : "Sample room"}</h2>
-          <p className="room-size">{cm(width)} × {cm(depth)} cm</p>
+          <h2>{isOwnRoom ? "Your home" : "Sample flat"}</h2>
+          <p className="room-size">{roomIn(home, activeRoom).name}</p>
+          <p className="saved">{cm(width)} × {cm(depth)} cm</p>
           {isOwnRoom ? (
-            <button onClick={() => showSetup(true)}>Change room</button>
+            <button onClick={() => showSetup(true)}>Change home</button>
           ) : (
-            <button className="primary" onClick={() => showSetup(true)}>Set up your room</button>
+            <button className="primary" onClick={() => showSetup(true)}>Set up your home</button>
           )}
           {isOwnRoom && <p className="saved">Saved on this device</p>}
         </section>
@@ -126,17 +149,27 @@ export function Workspace() {
           </figure>
           <figure className={bigView ? "big" : undefined}>
             <figcaption>
-              <strong>Room view</strong> Drag to look around
+              <strong>{roomIn(home, activeRoom).name}</strong> {view.help}
               <button className="quiet" onClick={() => setBigView(!bigView)}>{bigView ? "Close" : "View larger"}</button>
+              <span className="modes" role="group" aria-label="How to look round">
+                {views.filter((v) => v.mode !== "floor" || home.rooms.length > 1).map((v) => (
+                  <button key={v.mode} aria-pressed={v.mode === mode} onClick={() => setMode(v.mode)}>{v.name}</button>
+                ))}
+              </span>
+              {home.rooms.length > 1 && (
+                <span className="rooms" ref={roomButtons} role="group" aria-label="Rooms">
+                  {home.rooms.map((r) => <button key={r.id} aria-pressed={r.id === activeRoom} onClick={() => enterRoom(r.id)}>{r.name}</button>)}
+                </span>
+              )}
             </figcaption>
-            <RoomScene />
+            <RoomScene mode={mode} />
             <Finishes />
           </figure>
         </div>
 
         <section className="schedule">
           <div className="schedule-head">
-            <h2>In your room</h2>
+            <h2>In the {roomIn(home, activeRoom).name.toLowerCase()}</h2>
             <p role="status" className={allFit ? "fits" : "warning"}>
               {pieces.length > 0 && (allFit ? "Everything fits the room." : "Something doesn't fit the room.")}
             </p>
