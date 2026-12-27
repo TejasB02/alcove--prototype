@@ -1,0 +1,27 @@
+{
+  "name": "@alcove/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./store": "./src/store.ts",
+    "./products.json": "./data/products.json"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "clipper2-ts": "^3.0.1",
+    "zustand": "^5.1.1"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "@types/react": "~19.3.0"
+  },
+  "peerDependencies": {
+    "react": ">=19"
+  }
+}

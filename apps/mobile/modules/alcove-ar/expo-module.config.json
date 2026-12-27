@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["AlcoveArModule"] },
+  "android": { "modules": ["com.alcoveplus.ar.AlcoveArModule"] }
+}

@@ -1,0 +1,15 @@
+node_modules/
+.next/
+*.tsbuildinfo
+next-env.d.ts
+apps/web/public/basis/
+.venv/
+__pycache__/
+.pytest_cache/
+*.egg-info/
+assets/build/
+.env*
+!.env.example
+.expo/
+/apps/mobile/ios/
+/apps/mobile/android/

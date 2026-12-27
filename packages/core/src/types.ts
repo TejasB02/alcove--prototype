@@ -1,0 +1,30 @@
+/**
+ * Units: whole millimetres and degrees everywhere outside the 3D scene.
+ * Plan axes: x runs right, y runs down the page. In 3D, plan y becomes z.
+ * services/layout/alcove_layout/models.py mirrors the shapes sent to the API.
+ */
+export interface Point { x: number; y: number }
+
+export interface Size { width: number; depth: number; height: number }
+
+export interface Product {
+  id: string;
+  name: string;
+  category: string;
+  pricePence: number;
+  size: Size;
+  /** True once the pipeline has published models for this product. */
+  hasModel: boolean;
+}
+
+/** Floor area that must stay clear, such as the swing of a door. */
+export interface KeepClear { id: string; x: number; y: number; width: number; depth: number }
+
+export interface Room {
+  outline: Point[];
+  height: number;
+  keepClear: KeepClear[];
+}
+
+/** x and y are the centre of the piece; rotation is clockwise on the plan. */
+export interface Placement { id: string; productId: string; x: number; y: number; rotation: number }

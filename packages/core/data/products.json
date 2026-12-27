@@ -1,0 +1,6 @@
+[
+  { "id": "ada-sofa", "name": "Ada sofa", "category": "sofa", "pricePence": 129000, "size": { "width": 2100, "depth": 900, "height": 820 }, "hasModel": true },
+  { "id": "elm-sofa", "name": "Elm sofa", "category": "sofa", "pricePence": 145000, "size": { "width": 1800, "depth": 880, "height": 800 }, "hasModel": false },
+  { "id": "wren-chair", "name": "Wren chair", "category": "armchair", "pricePence": 64000, "size": { "width": 780, "depth": 820, "height": 850 }, "hasModel": false },
+  { "id": "moss-chair", "name": "Moss chair", "category": "armchair", "pricePence": 58000, "size": { "width": 720, "depth": 760, "height": 780 }, "hasModel": false }
+]

@@ -1,0 +1,25 @@
+{
+  "name": "alcove-prototype",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "pipeline"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @alcove/web",
+    "build": "npm run build -w @alcove/web",
+    "test": "npm test -w @alcove/core",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "model": "npm run model -w @alcove/pipeline --",
+    "mobile": "npm start -w @alcove/mobile"
+  },
+  "overrides": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  }
+}
