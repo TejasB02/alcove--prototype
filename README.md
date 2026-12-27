@@ -13,6 +13,7 @@ A prototype of the "see it in your room" moment. The web app shows a 2D floor pl
 | `services/layout` | Layout and budget optimiser, floor-plan image reading | FastAPI, OR-Tools, OpenCV |
 | `pipeline` | Turns a maker's 3D file into checked, compressed models | Blender, glTF Transform, Meshopt, KTX2 |
 | `assets/raw` | Maker files going into the pipeline | |
+| `assets/brand` | Logo and mark, as SVG and PNG | |
 
 Lengths are whole millimetres everywhere except inside the 3D scene, which uses metres.
 
@@ -40,9 +41,9 @@ npm run dev
 .venv\Scripts\python -m uvicorn alcove_layout.main:app --reload
 ```
 
-On the floor plan, drag to move a piece, double-click to turn it and right-click to remove it.
+On the floor plan, drag to move a piece, double-click to turn it and right-click to remove it. The list under the plan has Turn and Remove buttons too.
 
-"Change" on the room button lets you trace a floor plan image or type a size. Use a straight-on image, not an angled photo; for a PDF, take a screenshot.
+"Change room" lets you trace a floor plan image or type a size. Use a straight-on image, not an angled photo; for a PDF, take a screenshot.
 
 The doorway check compares a piece's slimmest side with the narrowest doorway. It treats each piece as a solid box and doesn't check turns in halls or on stairs. If a piece ships smaller than its full size (legs off, or in parts), add `packed` to it in `products.json`.
 
@@ -76,6 +77,12 @@ npm run typecheck
 npm run build
 cd services/layout; .venv\Scripts\python -m pytest
 ```
+
+## Look and feel
+
+Colours and the logo's shapes live in `packages/core/src/brand.ts`, and both apps read them from there. The app icons are separate files: `apps/web/app/icon.svg` and `apple-icon.png`, and `apps/mobile/assets`. Headings use Libre Caslon and everything else uses Cabin; both are free, open-licence fonts installed by npm.
+
+A piece without a 3D model is shown as a plain sofa or chair shape at its stated size.
 
 ## Add a 3D model
 

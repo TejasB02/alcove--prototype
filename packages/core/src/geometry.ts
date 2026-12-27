@@ -58,3 +58,10 @@ export function checkFit(room: Room, piece: PlacedPiece, others: PlacedPiece[]):
     blocks,
   };
 }
+
+/** What to tell the shopper about a piece's place in the room. */
+export function describeFit({ fits, insideRoom, collidesWith }: FitResult): string {
+  if (fits) return "Fits the room";
+  if (!insideRoom) return "Goes outside the room";
+  return collidesWith.length > 0 ? "Overlaps another piece" : "Blocks the door";
+}

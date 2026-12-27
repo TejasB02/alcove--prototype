@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ChangeEvent } from "react";
 import { parseCm, roomCm, roomFromMeasurements, type Room } from "@alcove/core";
+import { Logo, LogoMark } from "./Logo";
 import { PlanTracer, type PlanImage } from "./PlanTracer";
 
 async function readImage(file: File): Promise<PlanImage> {
@@ -48,23 +49,40 @@ export function RoomSetup({ onRoom, onCancel }: { onRoom: (room: Room) => void; 
   if (plan) return <PlanTracer image={plan} onRoom={onRoom} onCancel={() => setPlan(null)} />;
 
   return (
-    <main className="setup">
-      <h1>Set up your room</h1>
-      <section>
-        <h2>Use a floor plan</h2>
-        <p>Choose an image of the plan, such as one from the property listing. It stays on your device.</p>
-        <input type="file" accept="image/*" aria-label="Floor plan image" onChange={choosePlan} />
-      </section>
-      <section>
-        <h2>Type the size</h2>
-        <div className="row">
-          <input aria-label="Room width in centimetres" placeholder="Width, cm" inputMode="decimal" value={width} onChange={(e) => setWidth(e.target.value)} />
-          <input aria-label="Room length in centimetres" placeholder="Length, cm" inputMode="decimal" value={depth} onChange={(e) => setDepth(e.target.value)} />
-          <button className="primary" onClick={useTypedSize}>Use this size</button>
-        </div>
-      </section>
-      {error && <p role="alert" className="warning">{error}</p>}
-      <button onClick={onCancel}>Cancel</button>
-    </main>
+    <div className="setup">
+      <div className="setup-brand">
+        <LogoMark />
+        <Logo />
+        <p>Independent furniture, true to scale</p>
+      </div>
+      <main>
+        <h1>Set up your room</h1>
+        <section>
+          <h2>From a floor plan</h2>
+          <p>Choose an image of the plan, such as one from the property listing. It stays on your device.</p>
+          <label className="button primary">
+            Choose a floor plan
+            <input type="file" accept="image/*" aria-label="Floor plan image" onChange={choosePlan} />
+          </label>
+        </section>
+        <section>
+          <h2>From a tape measure</h2>
+          <p>This works for rectangular rooms.</p>
+          <div className="row">
+            <label>
+              Width
+              <span className="measure"><input aria-label="Room width in centimetres" inputMode="decimal" value={width} onChange={(e) => setWidth(e.target.value)} /> cm</span>
+            </label>
+            <label>
+              Length
+              <span className="measure"><input aria-label="Room length in centimetres" inputMode="decimal" value={depth} onChange={(e) => setDepth(e.target.value)} /> cm</span>
+            </label>
+            <button onClick={useTypedSize}>Use this size</button>
+          </div>
+        </section>
+        {error && <p role="alert" className="warning">{error}</p>}
+        <button className="quiet" onClick={onCancel}>Back to the room</button>
+      </main>
+    </div>
   );
 }

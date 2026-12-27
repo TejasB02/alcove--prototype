@@ -2,15 +2,17 @@ import { useMemo, useRef, useState } from "react";
 import { PanResponder, StyleSheet, Text, View } from "react-native";
 import Svg, { Polygon, Rect } from "react-native-svg";
 import { extent, fitOf, productOf, useRoom } from "@alcove/core/store";
-import type { Placement } from "@alcove/core";
-import { colours } from "./ui";
+import { palette, seatOf, type Placement } from "@alcove/core";
+import { fonts } from "./ui";
 
 const MARGIN = 12;
 
 interface PieceProps { placement: Placement; scale: number; fits: boolean; selected: boolean; onSelect: () => void }
 
 function Piece({ placement, scale, fits, selected, onSelect }: PieceProps) {
-  const { name, size } = productOf(placement);
+  const product = productOf(placement);
+  const { name, size } = product;
+  const seat = seatOf(product);
   // The pan handlers are made once, so they read the latest props from here.
   const latest = useRef({ placement, scale, onSelect });
   latest.current = { placement, scale, onSelect };
@@ -46,13 +48,18 @@ function Piece({ placement, scale, fits, selected, onSelect }: PieceProps) {
           left: MARGIN + placement.x * scale - width / 2,
           top: MARGIN + placement.y * scale - height / 2,
           transform: [{ rotate: `${placement.rotation}deg` }],
-          backgroundColor: fits ? "#cfe0f5" : "#f7d3cb",
-          borderColor: fits ? "#2b74d1" : "#c23616",
+          backgroundColor: fits ? palette.navy : palette.warning,
+          borderColor: selected ? palette.amber : palette.paper,
           borderWidth: selected ? 3 : 1,
         },
       ]}
     >
-      <Text numberOfLines={2} style={styles.name}>{name}</Text>
+      {seat && (
+        <Svg width={width} height={height} style={styles.seat} pointerEvents="none">
+          <Rect x={seat.x * scale} y={seat.y * scale} width={seat.width * scale} height={seat.depth * scale} rx={3} fill="none" stroke={fits ? palette.brass : palette.ivory} />
+        </Svg>
+      )}
+      <Text numberOfLines={2} style={[styles.name, seat && { marginTop: seat.y * scale }]}>{name}</Text>
     </View>
   );
 }
@@ -68,9 +75,9 @@ export function FloorPlan({ selectedId, onSelect }: { selectedId: string | null;
       {scale > 0 && (
         <>
           <Svg width={view.width} height={view.height}>
-            <Polygon points={room.outline.map((p) => `${MARGIN + p.x * scale},${MARGIN + p.y * scale}`).join(" ")} fill={colours.floor} stroke={colours.ink} strokeWidth={3} />
+            <Polygon points={room.outline.map((p) => `${MARGIN + p.x * scale},${MARGIN + p.y * scale}`).join(" ")} fill={palette.paper} stroke={palette.navy} strokeWidth={5} />
             {room.keepClear.map((k) => (
-              <Rect key={k.id} x={MARGIN + k.x * scale} y={MARGIN + k.y * scale} width={k.width * scale} height={k.depth * scale} fill="#e6e4da" stroke="#8a8a80" strokeDasharray="6 4" />
+              <Rect key={k.id} x={MARGIN + k.x * scale} y={MARGIN + k.y * scale} width={k.width * scale} height={k.depth * scale} fill={palette.ivory} stroke={palette.brass} strokeDasharray="6 4" />
             ))}
           </Svg>
           {placements.map((p) => (
@@ -84,6 +91,7 @@ export function FloorPlan({ selectedId, onSelect }: { selectedId: string | null;
 
 const styles = StyleSheet.create({
   plan: { flex: 1, overflow: "hidden" },
-  piece: { position: "absolute", borderRadius: 6, justifyContent: "center", alignItems: "center" },
-  name: { fontSize: 12, color: colours.ink, textAlign: "center" },
+  piece: { position: "absolute", borderRadius: 4, justifyContent: "center", alignItems: "center" },
+  seat: { position: "absolute", left: 0, top: 0 },
+  name: { fontFamily: fonts.sans, fontSize: 12, color: palette.ivory, textAlign: "center" },
 });

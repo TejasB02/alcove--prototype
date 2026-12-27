@@ -5,6 +5,7 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
     "platforms": [
       "ios",
       "android"
@@ -20,6 +21,10 @@
     },
     "android": {
       "package": "com.alcoveplus.prototype",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#491a24"
+      },
       "permissions": [
         "android.permission.CAMERA"
       ]
@@ -31,6 +36,14 @@
           "photosPermission": "Alcove+ opens the floor plan image you choose, to measure your room from it.",
           "cameraPermission": "Alcove+ uses the camera to measure your room and show furniture in it. Video never leaves your phone.",
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/adaptive-icon.png",
+          "imageWidth": 288,
+          "backgroundColor": "#491a24"
         }
       ]
     ]

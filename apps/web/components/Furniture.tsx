@@ -5,7 +5,7 @@ import type { WebGLRenderer } from "three";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { useThree } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
-import type { Size } from "@alcove/core";
+import { ARM_MM, BACK_MM, seatOf, type Product } from "@alcove/core";
 
 let ktx2: KTX2Loader | undefined;
 function ktx2Loader(renderer: WebGLRenderer) {
@@ -29,12 +29,24 @@ export function FurnitureModel({ id, detail }: { id: string; detail: "light" | "
   return <primitive object={object} />;
 }
 
-export function PlaceholderBox({ size }: { size: Size }) {
-  const [w, h, d] = [size.width / 1000, size.height / 1000, size.depth / 1000];
-  return (
-    <mesh position-y={h / 2} castShadow>
-      <boxGeometry args={[w, h, d]} />
-      <meshStandardMaterial color="#8fb0d6" />
+type Block = { at: [x: number, y: number, z: number]; size: [width: number, height: number, depth: number] };
+
+/** Stands in for a missing model at the stated size: a plain sofa or chair shape, or a box for anything else. */
+export function Placeholder({ product }: { product: Product }) {
+  const [w, h, d] = [product.size.width / 1000, product.size.height / 1000, product.size.depth / 1000];
+  const [arm, back] = [ARM_MM / 1000, BACK_MM / 1000];
+  const blocks: Block[] = seatOf(product)
+    ? [
+        { at: [0, h / 2, (back - d) / 2], size: [w, h, back] },
+        { at: [0, h * 0.26, back / 2], size: [w - 2 * arm, h * 0.52, d - back] },
+        { at: [(arm - w) / 2, h * 0.36, back / 2], size: [arm, h * 0.72, d - back] },
+        { at: [(w - arm) / 2, h * 0.36, back / 2], size: [arm, h * 0.72, d - back] },
+      ]
+    : [{ at: [0, h / 2, 0], size: [w, h, d] }];
+  return blocks.map(({ at, size }, i) => (
+    <mesh key={i} position={at} castShadow receiveShadow>
+      <boxGeometry args={size} />
+      <meshStandardMaterial color="#cbb892" roughness={0.9} />
     </mesh>
-  );
+  ));
 }

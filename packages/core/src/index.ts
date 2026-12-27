@@ -7,6 +7,8 @@ export * from "./scan";
 export * from "./plan";
 export * from "./doorway";
 export * from "./measurements";
+export * from "./brand";
+export * from "./planSymbol";
 
 export const products: Product[] = data;
 

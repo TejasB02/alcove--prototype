@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import { IncompleteScan, parseCm, roomCm, roomFromMeasurements, roomFromScan, type Room } from "@alcove/core";
+import { IncompleteScan, palette, parseCm, roomCm, roomFromMeasurements, roomFromScan, type Room } from "@alcove/core";
 import { canScanRoom, scanRoom } from "../modules/alcove-ar";
 import { PlanScreen, type PlanImage } from "./PlanScreen";
-import { Button, colours } from "./ui";
+import { Button, fonts, LogoMark, ON_CLARET, shared, Wordmark } from "./ui";
 
 const CHECK_SIZES = "Check these sizes with a tape measure before you buy.";
 const NO_DOORS = "No doors are shown, so leave space for them yourself.";
@@ -61,30 +61,41 @@ export function MeasureScreen({ onRoom }: { onRoom: (room: Room, notice: string 
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Text accessibilityRole="header" style={styles.title}>Measure your room</Text>
-      {canScan ? (
-        <Button primary label="Scan with the camera" onPress={scan} />
-      ) : (
-        <Text style={styles.text}>This phone can't scan rooms. Use a floor plan or type the size instead.</Text>
-      )}
-      <Button primary={!canScan} label="Use a floor plan image" onPress={choosePlan} />
-      <Text style={styles.text}>Or type the size in centimetres</Text>
-      <View style={styles.row}>
-        <TextInput accessibilityLabel="Room width in centimetres" placeholder="Width" keyboardType="decimal-pad" value={width} onChangeText={setWidth} style={styles.input} />
-        <TextInput accessibilityLabel="Room length in centimetres" placeholder="Length" keyboardType="decimal-pad" value={depth} onChangeText={setDepth} style={styles.input} />
+    <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+      <View style={styles.brand}>
+        <LogoMark size={168} />
+        <Wordmark width={190} />
+        <Text style={styles.tagline}>Independent furniture, true to scale</Text>
       </View>
-      <Button label="Use this size" onPress={useTypedSize} />
-      {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+      <View style={styles.content}>
+        <Text accessibilityRole="header" style={styles.title}>Measure your room</Text>
+        {canScan ? (
+          <Button primary label="Scan with the camera" onPress={scan} />
+        ) : (
+          <Text style={shared.text}>This phone can't scan rooms. Use a floor plan or type the size instead.</Text>
+        )}
+        <Button primary={!canScan} label="Use a floor plan image" onPress={choosePlan} />
+        <View style={styles.typed}>
+          <Text style={shared.text}>Or type the size in centimetres</Text>
+          <View style={styles.row}>
+            <TextInput accessibilityLabel="Room width in centimetres" placeholder="Width" placeholderTextColor={palette.muted} keyboardType="decimal-pad" value={width} onChangeText={setWidth} style={[shared.input, styles.input]} />
+            <TextInput accessibilityLabel="Room length in centimetres" placeholder="Length" placeholderTextColor={palette.muted} keyboardType="decimal-pad" value={depth} onChangeText={setDepth} style={[shared.input, styles.input]} />
+          </View>
+          <Button label="Use this size" onPress={useTypedSize} />
+        </View>
+        {error && <Text accessibilityRole="alert" style={[shared.text, shared.warning]}>{error}</Text>}
+      </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  page: { flexGrow: 1 },
+  brand: { alignItems: "center", gap: 12, paddingTop: 20, paddingBottom: 28, backgroundColor: palette.claret },
+  tagline: { fontFamily: fonts.sans, fontSize: 15, color: ON_CLARET },
   content: { padding: 24, gap: 16 },
-  title: { fontSize: 28, fontWeight: "600", color: colours.ink },
-  text: { fontSize: 16, color: colours.ink },
+  title: { ...shared.title, fontSize: 28, lineHeight: 38 },
+  typed: { gap: 12, marginTop: 8, paddingTop: 20, borderTopWidth: 1, borderTopColor: palette.line },
   row: { flexDirection: "row", gap: 12 },
-  input: { flex: 1, minWidth: 0, minHeight: 48, borderWidth: 1, borderColor: colours.line, borderRadius: 8, paddingHorizontal: 12, fontSize: 16, color: colours.ink },
-  error: { fontSize: 16, color: colours.warning },
+  input: { flex: 1, minWidth: 0 },
 });

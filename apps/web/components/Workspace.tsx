@@ -2,9 +2,11 @@
 
 import dynamic from "next/dynamic";
 import { useState } from "react";
-import { checkDoorway, doorwayCm, doorwayWidth, parseCm, products } from "@alcove/core";
-import { doorwayChecks, extent, fitOf, useRoom } from "@alcove/core/store";
+import { checkDoorway, describeFit, doorwayCm, doorwayWidth, formatPounds, parseCm, products, type Product } from "@alcove/core";
+import { extent, fitOf, productOf, useRoom } from "@alcove/core/store";
 import { suggestLayout } from "@/lib/suggestLayout";
+import { Logo } from "./Logo";
+import { ProductSymbol } from "./ProductSymbol";
 import { RoomSetup } from "./RoomSetup";
 
 // Both views need browser canvas APIs, so they never render on the server.
@@ -13,15 +15,23 @@ const RoomScene = dynamic(() => import("./RoomScene"), { ssr: false });
 
 const BUDGET_PENCE = 200_000;
 
+const cm = (mm: number) => Math.round(mm / 10);
+const sizeText = ({ size }: Product) => `${cm(size.width)} × ${cm(size.depth)} × ${cm(size.height)} cm`;
+
 export function Workspace() {
-  const { room, placements, accessWidth, setAccessWidth, setRoom, add, replaceAll } = useRoom();
+  const { room, placements, accessWidth, setAccessWidth, setRoom, add, rotate, remove, replaceAll } = useRoom();
   const [settingUp, setSettingUp] = useState(false);
   const [doorwayText, setDoorwayText] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const allFit = placements.every((p) => fitOf(room, p, placements).fits);
-  const deliveries = doorwayChecks(placements, room, accessWidth);
   const { width, depth } = extent(room);
   const doorway = doorwayWidth(room, null);
+
+  const pieces = placements.map((placement) => {
+    const product = productOf(placement);
+    return { placement, product, fit: fitOf(room, placement, placements), door: checkDoorway(product, room, accessWidth) };
+  });
+  const allFit = pieces.every((p) => p.fit.fits);
+  const total = pieces.reduce((sum, p) => sum + p.product.pricePence, 0);
 
   async function suggest() {
     setError(null);
@@ -46,45 +56,98 @@ export function Workspace() {
   }
 
   return (
-    <main className="workspace">
-      <div className="toolbar">
-        <button onClick={() => setSettingUp(true)}>
-          Room: {Math.round(width / 10)} × {Math.round(depth / 10)} cm · Change
-        </button>
-        {products.map((p) => (
-          <button key={p.id} onClick={() => add(p.id)}>
-            {p.name} · £{(p.pricePence / 100).toLocaleString("en-GB")}
-          </button>
-        ))}
-        <button onClick={suggest}>Suggest a layout under £2,000</button>
-        <label>
-          Narrowest doorway on the way in{" "}
-          <input
-            className="short"
-            inputMode="decimal"
-            placeholder={doorway ? `${Math.round(doorway / 10)} cm` : "cm"}
-            value={doorwayText}
-            onChange={(e) => {
-              setDoorwayText(e.target.value);
-              setAccessWidth(parseCm(e.target.value, doorwayCm));
-            }}
-          />
-        </label>
-        <div role="status" className="checks">
-          {placements.length > 0 && (
-            <span className={allFit ? "fits" : "warning"}>{allFit ? "Everything fits the room." : "Something doesn't fit the room."}</span>
-          )}
-          {deliveries.map((d) => (
-            <span key={d.productId} className={d.verdict === "fits" ? "fits" : "warning"}>{d.message}</span>
-          ))}
-          {placements.length > 0 && deliveries.length === 0 && <span>Type your narrowest doorway to check delivery.</span>}
+    <div className="workspace">
+      <header className="rail">
+        <h1><Logo /></h1>
+        <section className="rail-room">
+          <h2>Your room</h2>
+          <p className="room-size">{cm(width)} × {cm(depth)} cm</p>
+          <button onClick={() => setSettingUp(true)}>Change room</button>
+        </section>
+        <section className="collection">
+          <h2>The collection</h2>
+          <ul>
+            {products.map((p) => (
+              <li key={p.id}>
+                <button aria-label={`Add ${p.name}, ${formatPounds(p.pricePence)}`} onClick={() => add(p.id)}>
+                  <ProductSymbol product={p} />
+                  <span className="piece-name">{p.name}</span>
+                  <span className="piece-detail">{sizeText(p)}</span>
+                  <span className="piece-price">{formatPounds(p.pricePence)}</span>
+                  <span className="plus" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className="suggest">
+          <button className="primary" onClick={suggest}>Suggest a layout under {formatPounds(BUDGET_PENCE)}</button>
+          {error && <p role="alert">{error}</p>}
+        </section>
+      </header>
+
+      <main className="sheet">
+        <div className="views">
+          <figure>
+            <figcaption><strong>Floor plan</strong> Drag to move, double-click to turn</figcaption>
+            <FloorPlan />
+          </figure>
+          <figure>
+            <figcaption><strong>Room view</strong> Drag to look around</figcaption>
+            <RoomScene />
+          </figure>
         </div>
-        {error && <span role="alert" className="warning">{error}</span>}
-      </div>
-      <div className="views">
-        <FloorPlan />
-        <RoomScene />
-      </div>
-    </main>
+
+        <section className="schedule">
+          <div className="schedule-head">
+            <h2>In your room</h2>
+            <p role="status" className={allFit ? "fits" : "warning"}>
+              {pieces.length > 0 && (allFit ? "Everything fits the room." : "Something doesn't fit the room.")}
+            </p>
+            <label>
+              Narrowest doorway on the way in
+              <span className="measure">
+                <input
+                  inputMode="decimal"
+                  placeholder={doorway ? String(cm(doorway)) : ""}
+                  value={doorwayText}
+                  onChange={(e) => {
+                    setDoorwayText(e.target.value);
+                    setAccessWidth(parseCm(e.target.value, doorwayCm));
+                  }}
+                />
+                cm
+              </span>
+            </label>
+          </div>
+          {pieces.length === 0 ? (
+            <p className="empty">Nothing here yet. Add a piece from the collection to see if it fits.</p>
+          ) : (
+            <ul>
+              {pieces.map(({ placement, product, fit, door }) => (
+                <li key={placement.id}>
+                  <div>
+                    <span className="piece-name">{product.name}</span>
+                    <span className="piece-detail">{sizeText(product)}</span>
+                  </div>
+                  <p className={`verdict ${fit.fits ? "fits" : "warning"}`}>{describeFit(fit)}</p>
+                  {door ? (
+                    <p className={`verdict ${door.verdict === "fits" ? "fits" : "warning"} ${door.verdict}`}>{door.message}</p>
+                  ) : (
+                    <p>Type your narrowest doorway to check delivery.</p>
+                  )}
+                  <span className="piece-price">{formatPounds(product.pricePence)}</span>
+                  <div className="row">
+                    <button aria-label={`Turn ${product.name}`} onClick={() => rotate(placement.id)}>Turn</button>
+                    <button aria-label={`Remove ${product.name}`} onClick={() => remove(placement.id)}>Remove</button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {pieces.length > 0 && <p className="total">Total <strong>{formatPounds(total)}</strong></p>}
+        </section>
+      </main>
+    </div>
   );
 }

@@ -81,7 +81,7 @@ private fun Frame.floorAt(x: Float, y: Float, floorHeight: Float?): HitResult? {
 private fun RoomScanScreen(onFinish: (List<Anchor>) -> Unit, onCancel: () -> Unit) {
   val engine = rememberEngine()
   val materialLoader = rememberMaterialLoader(engine)
-  val markerMaterial = remember(materialLoader) { materialLoader.createColorInstance(Color(0xFF2B74D1)) }
+  val markerMaterial = remember(materialLoader) { materialLoader.createColorInstance(Color(0xFFFFB10B)) }
   val corners = remember { mutableStateListOf<Anchor>() }
   var frame by remember { mutableStateOf<Frame?>(null) }
   var viewSize by remember { mutableStateOf(IntSize.Zero) }
