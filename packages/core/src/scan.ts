@@ -1,8 +1,6 @@
 import { pointInPolygon, PointInPolygonResult } from "clipper2-ts";
-import type { KeepClear, Point, Room } from "./types";
+import type { KeepClear, Point, Room, Segment } from "./types";
 
-/** A straight line on the floor, in millimetres, as seen from above. */
-export interface Segment { x1: number; y1: number; x2: number; y2: number }
 export interface ScannedWall extends Segment { confident: boolean }
 
 /** What the native scanners return. Walls can arrive in any order and direction. */
@@ -75,6 +73,7 @@ function doorSwing(door: Segment, index: number, outline: Point[]): KeepClear {
     width: Math.round(Math.max(...xs)) - x,
     depth: Math.round(Math.max(...ys)) - y,
     doorWidth: Math.round(width),
+    door: { x1: Math.round(door.x1), y1: Math.round(door.y1), x2: Math.round(door.x2), y2: Math.round(door.y2) },
   };
 }
 
@@ -126,16 +125,22 @@ export function roomFromScan(scan: RoomScan): { room: Room; needsChecking: boole
   };
 }
 
+export const roomCorners = ["top left", "top right", "bottom right", "bottom left"] as const;
+/** The corner cut out of a rectangle to make an L-shape. */
+export interface MissingCorner { corner: (typeof roomCorners)[number]; width: number; depth: number }
+
+function outlineOf(w: number, d: number, missing?: MissingCorner): [x: number, y: number][] {
+  if (!missing) return [[0, 0], [w, 0], [w, d], [0, d]];
+  const { corner, width: mw, depth: md } = missing;
+  switch (corner) {
+    case "top left": return [[mw, 0], [w, 0], [w, d], [0, d], [0, md], [mw, md]];
+    case "top right": return [[0, 0], [w - mw, 0], [w - mw, md], [w, md], [w, d], [0, d]];
+    case "bottom right": return [[0, 0], [w, 0], [w, d - md], [w - mw, d - md], [w - mw, d], [0, d]];
+    case "bottom left": return [[0, 0], [w, 0], [w, d], [mw, d], [mw, d - md], [0, d - md]];
+  }
+}
+
 /** For phones that can't scan, and for anyone who would rather type. */
-export function roomFromMeasurements(width: number, depth: number): Room {
-  return {
-    outline: [
-      { x: 0, y: 0 },
-      { x: width, y: 0 },
-      { x: width, y: depth },
-      { x: 0, y: depth },
-    ],
-    height: DEFAULT_HEIGHT_MM,
-    keepClear: [],
-  };
+export function roomFromMeasurements(width: number, depth: number, missing?: MissingCorner): Room {
+  return { outline: outlineOf(width, depth, missing).map(([x, y]) => ({ x, y })), height: DEFAULT_HEIGHT_MM, keepClear: [] };
 }

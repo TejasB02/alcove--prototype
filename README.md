@@ -43,9 +43,13 @@ npm run dev
 
 On the floor plan, drag to move a piece, double-click to turn it and right-click to remove it. The list under the plan has Turn and Remove buttons too.
 
-"Change room" lets you trace a floor plan image or type a size. Use a straight-on image, not an angled photo; for a PDF, take a screenshot.
+"Set up your room" (later "Change room") lets you trace a floor plan image or type a size, for a rectangle or an L-shape. The room, furniture and colours are saved in that browser only. Use a straight-on image, not an angled photo; for a PDF, take a screenshot.
 
 The doorway check compares a piece's slimmest side with the narrowest doorway. It treats each piece as a solid box and doesn't check turns in halls or on stairs. If a piece ships smaller than its full size (legs off, or in parts), add `packed` to it in `products.json`.
+
+## Open the web app on a phone
+
+`npm run dev` only answers this computer. For a phone on the same Wi-Fi, use `npm run build`, then `npm start -w @alcove/web`, and open `http://<this computer's IP address>:3000`. On an iPhone or iPad, pieces with a 3D model also have a "See it in your room" button that opens them in AR. Android and computers don't show it. Browsers can't scan rooms, so that needs the phone app.
 
 ## Run on a phone
 

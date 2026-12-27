@@ -32,6 +32,10 @@ export function usePlanTrace() {
       if (step === "corners") setCorners([...corners, point]);
       if (step === "doors") setDoorEnds([...doorEnds, point]);
     },
+    /** Corners can be corrected until they have been squared up. */
+    moveCorner(index: number, point: Point) {
+      if (step === "corners") setCorners(corners.map((c, i) => (i === index ? point : c)));
+    },
     undo() {
       if (step === "corners") setCorners(corners.slice(0, -1));
       if (step === "doors") setDoorEnds(doorEnds.slice(0, -1));

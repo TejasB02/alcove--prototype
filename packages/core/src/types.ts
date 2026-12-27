@@ -5,6 +5,9 @@
  */
 export interface Point { x: number; y: number }
 
+/** A straight line on the floor, in millimetres, as seen from above. */
+export interface Segment { x1: number; y1: number; x2: number; y2: number }
+
 export interface Size { width: number; depth: number; height: number }
 
 export interface Product {
@@ -28,6 +31,8 @@ export interface KeepClear {
   depth: number;
   /** Only set when the door itself was measured, not just marked on a plan. */
   doorWidth?: number;
+  /** Where the door sits in its wall, for drawing it. */
+  door?: Segment;
 }
 
 export interface Room {

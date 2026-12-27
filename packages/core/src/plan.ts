@@ -1,5 +1,5 @@
-import { IncompleteScan, roomFromScan, type Segment } from "./scan";
-import type { Point, Room } from "./types";
+import { IncompleteScan, roomFromScan } from "./scan";
+import type { Point, Room, Segment } from "./types";
 
 /** Walls this close to level or upright on the page are taken to be exactly that. */
 const STRAIGHTEN_DEGREES = 10;

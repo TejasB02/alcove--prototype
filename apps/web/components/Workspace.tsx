@@ -1,10 +1,13 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { checkDoorway, describeFit, doorwayCm, doorwayWidth, formatPounds, parseCm, products, type Product } from "@alcove/core";
 import { extent, fitOf, productOf, useRoom } from "@alcove/core/store";
+import { canViewInRoom, viewInRoom } from "@/lib/ar";
+import { keepRoomSaved } from "@/lib/savedRoom";
 import { suggestLayout } from "@/lib/suggestLayout";
+import { Finishes } from "./Finishes";
 import { Logo } from "./Logo";
 import { ProductSymbol } from "./ProductSymbol";
 import { RoomSetup } from "./RoomSetup";
@@ -19,12 +22,36 @@ const cm = (mm: number) => Math.round(mm / 10);
 const sizeText = ({ size }: Product) => `${cm(size.width)} × ${cm(size.depth)} × ${cm(size.height)} cm`;
 
 export function Workspace() {
-  const { room, placements, accessWidth, setAccessWidth, setRoom, add, rotate, remove, replaceAll } = useRoom();
+  const { room, isOwnRoom, placements, accessWidth, setAccessWidth, setRoom, add, rotate, remove, replaceAll } = useRoom();
   const [settingUp, setSettingUp] = useState(false);
   const [doorwayText, setDoorwayText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [bigView, setBigView] = useState(false);
+  const [canView, setCanView] = useState(false);
   const { width, depth } = extent(room);
   const doorway = doorwayWidth(room, null);
+
+  // Only the browser knows, so the button appears just after the page loads.
+  useEffect(() => setCanView(canViewInRoom()), []);
+
+  useEffect(() => {
+    const stopSaving = keepRoomSaved();
+    const saved = useRoom.getState().accessWidth;
+    if (saved) setDoorwayText(String(saved / 10));
+    return stopSaving;
+  }, []);
+
+  useEffect(() => {
+    if (!bigView) return;
+    const close = (e: KeyboardEvent) => e.key === "Escape" && setBigView(false);
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [bigView]);
+
+  function showSetup(show: boolean) {
+    setSettingUp(show);
+    window.scrollTo(0, 0);
+  }
 
   const pieces = placements.map((placement) => {
     const product = productOf(placement);
@@ -46,10 +73,10 @@ export function Workspace() {
   if (settingUp) {
     return (
       <RoomSetup
-        onCancel={() => setSettingUp(false)}
+        onCancel={() => showSetup(false)}
         onRoom={(next) => {
           setRoom(next);
-          setSettingUp(false);
+          showSetup(false);
         }}
       />
     );
@@ -60,9 +87,14 @@ export function Workspace() {
       <header className="rail">
         <h1><Logo /></h1>
         <section className="rail-room">
-          <h2>Your room</h2>
+          <h2>{isOwnRoom ? "Your room" : "Sample room"}</h2>
           <p className="room-size">{cm(width)} × {cm(depth)} cm</p>
-          <button onClick={() => setSettingUp(true)}>Change room</button>
+          {isOwnRoom ? (
+            <button onClick={() => showSetup(true)}>Change room</button>
+          ) : (
+            <button className="primary" onClick={() => showSetup(true)}>Set up your room</button>
+          )}
+          {isOwnRoom && <p className="saved">Saved on this device</p>}
         </section>
         <section className="collection">
           <h2>The collection</h2>
@@ -81,7 +113,7 @@ export function Workspace() {
           </ul>
         </section>
         <section className="suggest">
-          <button className="primary" onClick={suggest}>Suggest a layout under {formatPounds(BUDGET_PENCE)}</button>
+          <button className={isOwnRoom ? "primary" : undefined} onClick={suggest}>Suggest a layout under {formatPounds(BUDGET_PENCE)}</button>
           {error && <p role="alert">{error}</p>}
         </section>
       </header>
@@ -92,9 +124,13 @@ export function Workspace() {
             <figcaption><strong>Floor plan</strong> Drag to move, double-click to turn</figcaption>
             <FloorPlan />
           </figure>
-          <figure>
-            <figcaption><strong>Room view</strong> Drag to look around</figcaption>
+          <figure className={bigView ? "big" : undefined}>
+            <figcaption>
+              <strong>Room view</strong> Drag to look around
+              <button className="quiet" onClick={() => setBigView(!bigView)}>{bigView ? "Close" : "View larger"}</button>
+            </figcaption>
             <RoomScene />
+            <Finishes />
           </figure>
         </div>
 
@@ -138,6 +174,9 @@ export function Workspace() {
                   )}
                   <span className="piece-price">{formatPounds(product.pricePence)}</span>
                   <div className="row">
+                    {canView && product.hasModel && (
+                      <button className="primary" aria-label={`See ${product.name} in your room`} onClick={() => viewInRoom(product.id)}>See it in your room</button>
+                    )}
                     <button aria-label={`Turn ${product.name}`} onClick={() => rotate(placement.id)}>Turn</button>
                     <button aria-label={`Remove ${product.name}`} onClick={() => remove(placement.id)}>Remove</button>
                   </div>

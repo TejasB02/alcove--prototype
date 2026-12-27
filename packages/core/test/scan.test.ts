@@ -44,6 +44,8 @@ describe("roomFromScan", () => {
     const [width, depth] = [Math.max(...room.outline.map((c) => c.x)), Math.max(...room.outline.map((c) => c.y))];
     expect(cx > 0 && cx < width && cy > 0 && cy < depth).toBe(true);
     expect(Math.abs(swing!.doorWidth! - 800)).toBeLessThanOrEqual(1);
+    const { x1, y1, x2, y2 } = swing!.door!;
+    expect(Math.abs(Math.hypot(x2 - x1, y2 - y1) - 800)).toBeLessThanOrEqual(2);
   });
 
   it("copes with shuffled, reversed walls and gaps at the corners", () => {

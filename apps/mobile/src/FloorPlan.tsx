@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { PanResponder, StyleSheet, Text, View } from "react-native";
 import Svg, { Polygon, Rect } from "react-native-svg";
 import { extent, fitOf, productOf, useRoom } from "@alcove/core/store";
-import { palette, seatOf, type Placement } from "@alcove/core";
+import { labelNeedsFlip, palette, seatOf, type Placement } from "@alcove/core";
 import { fonts } from "./ui";
 
 const MARGIN = 12;
@@ -59,7 +59,7 @@ function Piece({ placement, scale, fits, selected, onSelect }: PieceProps) {
           <Rect x={seat.x * scale} y={seat.y * scale} width={seat.width * scale} height={seat.depth * scale} rx={3} fill="none" stroke={fits ? palette.brass : palette.ivory} />
         </Svg>
       )}
-      <Text numberOfLines={2} style={[styles.name, seat && { marginTop: seat.y * scale }]}>{name}</Text>
+      <Text numberOfLines={2} style={[styles.name, seat && { marginTop: seat.y * scale }, labelNeedsFlip(placement.rotation) && styles.flipped]}>{name}</Text>
     </View>
   );
 }
@@ -93,5 +93,6 @@ const styles = StyleSheet.create({
   plan: { flex: 1, overflow: "hidden" },
   piece: { position: "absolute", borderRadius: 4, justifyContent: "center", alignItems: "center" },
   seat: { position: "absolute", left: 0, top: 0 },
+  flipped: { transform: [{ rotate: "180deg" }] },
   name: { fontFamily: fonts.sans, fontSize: 12, color: palette.ivory, textAlign: "center" },
 });

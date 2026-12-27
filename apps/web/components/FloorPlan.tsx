@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Group, Layer, Line, Rect, Stage, Text } from "react-konva";
-import { palette, seatOf } from "@alcove/core";
+import { labelNeedsFlip, palette, seatOf } from "@alcove/core";
 import { extent, fitOf, productOf, useRoom } from "@alcove/core/store";
 
 /** Space round the room for its dimensions, in screen pixels. */
@@ -58,7 +58,7 @@ export default function FloorPlan() {
           <Group x={-28} y={depth * scale}><Dimension vertical length={depth * scale} label={cm(depth)} /></Group>
         </Layer>
         <Layer x={left} y={top} scaleX={scale} scaleY={scale}>
-          <Line points={room.outline.flatMap((p) => [p.x, p.y])} closed fill={palette.paper} stroke={palette.navy} strokeWidth={70} />
+          <Line points={room.outline.flatMap((p) => [p.x, p.y])} closed listening={false} fill={palette.paper} stroke={palette.navy} strokeWidth={70} />
           {room.keepClear.map((k) => (
             <Group key={k.id} x={k.x} y={k.y} listening={false}>
               <Rect width={k.width} height={k.depth} fill={palette.ivory} dash={[70, 50]} stroke={palette.brass} strokeWidth={14} />
@@ -92,7 +92,7 @@ export default function FloorPlan() {
               >
                 <Rect width={size.width} height={size.depth} cornerRadius={50} fill={fits ? palette.navy : palette.warning} stroke={palette.paper} strokeWidth={16} />
                 {seat && <Rect x={seat.x} y={seat.y} width={seat.width} height={seat.depth} cornerRadius={[30, 30, 50, 50]} stroke={edge} strokeWidth={12} />}
-                <Text text={name} y={seat?.y ?? 0} width={size.width} height={seat?.depth ?? size.depth} padding={seat ? seat.x : 0} align="center" verticalAlign="middle" fontSize={fontSize} fontFamily={FONT} fill={palette.ivory} />
+                <Text text={name} x={size.width / 2} y={(size.depth + (seat?.y ?? 0)) / 2} offsetX={size.width / 2} offsetY={(seat?.depth ?? size.depth) / 2} rotation={labelNeedsFlip(placement.rotation) ? 180 : 0} width={size.width} height={seat?.depth ?? size.depth} padding={seat ? seat.x : 0} align="center" verticalAlign="middle" fontSize={fontSize} fontFamily={FONT} fill={palette.ivory} />
               </Group>
             );
           })}
