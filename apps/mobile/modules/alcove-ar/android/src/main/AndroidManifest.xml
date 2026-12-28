@@ -4,16 +4,17 @@
   <uses-feature android:name="android.hardware.camera.ar" android:required="false" />
   <uses-feature android:name="android.hardware.camera" android:required="false" />
 
+  <!-- Turning the phone must not restart these, or the marked corners and the placed piece would be lost. -->
   <application>
     <activity
       android:name=".RoomScanActivity"
       android:exported="false"
-      android:screenOrientation="portrait"
+      android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
       android:theme="@style/Theme.AppCompat.NoActionBar" />
     <activity
       android:name=".PlacementActivity"
       android:exported="false"
-      android:screenOrientation="portrait"
+      android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
       android:theme="@style/Theme.AppCompat.NoActionBar" />
   </application>
 </manifest>

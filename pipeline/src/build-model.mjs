@@ -1,5 +1,5 @@
 // npm run model -- <product id>
-// assets/raw/<id>.<glb|gltf|fbx|obj|blend>  ->  apps/web/public/models/<id>/{light,full}.glb and model.usdz
+// assets/raw/<id>.<glb|gltf|fbx|obj|blend>  ->  apps/web/public/models/<id>/{light,full}.glb, model.usdz and photo.webp
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -10,6 +10,7 @@ import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { dedup, meshopt, prune, simplify, textureCompress, weld } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import sharp from "sharp";
+import { photograph } from "./photo.mjs";
 
 const require = createRequire(import.meta.url);
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -97,5 +98,6 @@ for (const [level, budget] of Object.entries(LEVELS)) {
 const published = join(ROOT, "apps/web/public/models", id);
 mkdirSync(published, { recursive: true });
 for (const file of [...built, "model.usdz"]) copyFileSync(join(work, file), join(published, file));
+await photograph(id, source);
 console.log(`Published to ${published}`);
 if (!product.hasModel) console.log(`Set "hasModel": true for ${id} in packages/core/data/products.json to show it.`);

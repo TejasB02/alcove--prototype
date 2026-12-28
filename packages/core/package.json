@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./store": "./src/store.ts",
+    "./undo": "./src/undo.ts",
     "./plan-trace": "./src/usePlanTrace.ts",
     "./products.json": "./data/products.json"
   },

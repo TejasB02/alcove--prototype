@@ -1,5 +1,11 @@
-import { Workspace } from "@/components/Workspace";
+import { Suspense } from "react";
+import { AppHeader } from "@/components/AppHeader";
+import { RoomSetup } from "@/components/RoomSetup";
 
-export default function Page() {
-  return <Workspace />;
+export default function StartPage() {
+  return (
+    <Suspense fallback={<AppHeader step={0} />}>
+      <RoomSetup />
+    </Suspense>
+  );
 }

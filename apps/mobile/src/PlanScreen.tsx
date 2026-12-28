@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Image, StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useState } from "react";
+import { BackHandler, Image, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import Svg, { Circle, Line, Polygon } from "react-native-svg";
 import { palette, parseCm, roomCm, type Point, type Room, type Segment } from "@alcove/core";
 import { planSteps, usePlanTrace, type PlanStep } from "@alcove/core/plan-trace";
@@ -15,6 +15,17 @@ export function PlanScreen({ image, onRoom, onCancel }: { image: PlanImage; onRo
   const [length, setLength] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const { title, help } = planSteps[trace.step];
+  const window = useWindowDimensions();
+  // On its side, a phone has no height to spare, so the steps go beside the plan.
+  const isWide = window.width > window.height;
+
+  useEffect(() => {
+    const back = BackHandler.addEventListener("hardwareBackPress", () => {
+      onCancel();
+      return true;
+    });
+    return () => back.remove();
+  }, [onCancel]);
 
   // Marks are kept in image pixels, so they stay put if the layout changes.
   const scale = Math.min(view.width / image.width, view.height / image.height);
@@ -33,15 +44,15 @@ export function PlanScreen({ image, onRoom, onCancel }: { image: PlanImage; onRo
     else setProblem(result.problem);
   }
 
-  return (
-    <View style={styles.screen}>
+  const controls = (
+    <>
       <View style={styles.head}>
         <Text style={styles.help}>Step {steps.indexOf(trace.step) + 1} of {steps.length}</Text>
         <Text accessibilityRole="header" style={styles.title}>{title}</Text>
         <Text style={styles.help}>{help}</Text>
       </View>
-      <View style={styles.body}>
-        {/* Above the plan, so the keyboard doesn't cover it. */}
+      {/* Above the plan, so the keyboard doesn't cover it. */}
+      <View style={styles.controls}>
         {trace.step === "length" && (
           <TextInput autoFocus accessibilityLabel="Length of the highlighted wall in centimetres" placeholder="Length, cm" placeholderTextColor={palette.muted} keyboardType="decimal-pad" value={length} onChangeText={setLength} style={shared.input} />
         )}
@@ -58,6 +69,14 @@ export function PlanScreen({ image, onRoom, onCancel }: { image: PlanImage; onRo
           <Button label="Start again" onPress={() => { trace.startAgain(); setProblem(null); }} />
           <Button label="Cancel" onPress={onCancel} />
         </View>
+      </View>
+    </>
+  );
+
+  return (
+    <View style={[styles.screen, isWide && styles.side]}>
+      {isWide ? <ScrollView style={styles.beside} keyboardShouldPersistTaps="handled">{controls}</ScrollView> : controls}
+      <View style={styles.body}>
         <View style={styles.plan} onLayout={(e) => setView(e.nativeEvent.layout)}>
           {scale > 0 && (
             <View
@@ -92,7 +111,10 @@ const styles = StyleSheet.create({
   head: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16, gap: 2, backgroundColor: palette.claret },
   title: { ...shared.title, color: palette.ivory },
   help: { fontFamily: fonts.sans, fontSize: 15, lineHeight: 21, color: ON_CLARET },
-  body: { flex: 1, padding: 16, gap: 12 },
+  side: { flexDirection: "row" },
+  beside: { flexGrow: 0, width: 320 },
+  controls: { gap: 12, paddingHorizontal: 16, paddingTop: 16 },
+  body: { flex: 1, padding: 16 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   plan: { flex: 1, alignItems: "center" },
 });

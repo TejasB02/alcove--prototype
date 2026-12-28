@@ -16,6 +16,7 @@
     "test": "npm test -w @alcove/core",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "model": "npm run model -w @alcove/pipeline --",
+    "photo": "npm run photo -w @alcove/pipeline --",
     "mobile": "npm start -w @alcove/mobile"
   },
   "overrides": {

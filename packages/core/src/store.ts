@@ -47,7 +47,6 @@ export interface RoomState extends SavedHome, RoomLayout {
   move: (id: string, x: number, y: number) => void;
   rotate: (id: string) => void;
   remove: (id: string) => void;
-  replaceAll: (placements: Placement[]) => void;
 }
 
 const plainFinishes: Partial<Record<RoomKind, Finish>> = {
@@ -116,7 +115,6 @@ export const useRoom = create<RoomState>((set) => {
     move: (id, x, y) => update(id, () => ({ x: Math.round(x), y: Math.round(y) })),
     rotate: (id) => update(id, (p) => ({ rotation: (p.rotation + 90) % 360 })),
     remove: (id) => set((s) => ({ placements: s.placements.filter((p) => p.id !== id) })),
-    replaceAll: (placements) => set({ placements }),
   };
 });
 
@@ -138,3 +136,6 @@ export function doorwayChecks(placements: Placement[], room: Room, accessWidth: 
     .filter((check) => check !== null)
     .sort((a, b) => a.spare - b.spare);
 }
+
+/** The furnished flat a new visitor starts in. */
+export const sampleSaved = (): SavedHome => toSave(useRoom.getInitialState());

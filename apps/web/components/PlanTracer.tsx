@@ -2,9 +2,10 @@
 
 import { useState, type PointerEvent } from "react";
 import { palette, parseCm, roomCm, type Point, type Room } from "@alcove/core";
-import { planSteps, usePlanTrace, type PlanStep } from "@alcove/core/plan-trace";
+import { planSteps, type PlanStep } from "@alcove/core/plan-trace";
 import type { PlanImage } from "@/lib/readPlan";
-import { Logo } from "./Logo";
+import { useShell } from "./AppShell";
+import { Icon } from "./Icon";
 
 /** How close a press must be to pick up a corner, in screen pixels. */
 const GRAB_PX = 22;
@@ -15,7 +16,7 @@ interface Mark { at: Point; corner: number | null; from: Point; onLeft: boolean 
 const steps = Object.keys(planSteps) as PlanStep[];
 
 export function PlanTracer({ image, onRoom, onCancel }: { image: PlanImage; onRoom: (room: Room) => void; onCancel: () => void }) {
-  const trace = usePlanTrace();
+  const { trace } = useShell();
   const [length, setLength] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [mark, setMark] = useState<Mark | null>(null);
@@ -82,7 +83,7 @@ export function PlanTracer({ image, onRoom, onCancel }: { image: PlanImage; onRo
   return (
     <main className="tracer">
       <header className="tracer-head">
-        <Logo />
+        <button className="icon-button" aria-label="Back" title="Back" onClick={onCancel}><Icon name="back" /></button>
         <div className="tracer-title">
           <p>Step {steps.indexOf(trace.step) + 1} of {steps.length}</p>
           <h1>{title}</h1>
@@ -91,17 +92,16 @@ export function PlanTracer({ image, onRoom, onCancel }: { image: PlanImage; onRo
         <div className="row">
           {trace.step === "length" ? (
             <>
-              <input aria-label="Length of the highlighted wall in centimetres" placeholder="Length, cm" inputMode="decimal" value={length} onChange={(e) => setLength(e.target.value)} />
+              <input className="wide" aria-label="Length of the highlighted wall in centimetres" placeholder="Length, cm" inputMode="decimal" value={length} onChange={(e) => setLength(e.target.value)} />
               <button className="primary" onClick={finish}>Use this room</button>
             </>
           ) : (
             <>
-              <button onClick={trace.undo} disabled={!trace.canUndo}>Undo</button>
+              <button onClick={trace.undo} disabled={!trace.canUndo}><Icon name="undo" size={18} /> Undo</button>
               <button className="primary" onClick={trace.next} disabled={!trace.canContinue}>Next</button>
             </>
           )}
           <button onClick={() => { trace.startAgain(); setProblem(null); }}>Start again</button>
-          <button onClick={onCancel}>Cancel</button>
         </div>
         {problem && <p role="alert">{problem}</p>}
       </header>

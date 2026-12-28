@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { IncompleteScan, palette, parseCm, roomCm, roomFromMeasurements, roomFromScan, type Room } from "@alcove/core";
 import { canScanRoom, scanRoom } from "../modules/alcove-ar";
@@ -13,7 +13,15 @@ function notesFor(room: Room, needsChecking: boolean): string | null {
   return [needsChecking && CHECK_SIZES, room.keepClear.length === 0 && NO_DOORS].filter(Boolean).join(" ") || null;
 }
 
-export function MeasureScreen({ onRoom }: { onRoom: (room: Room, notice: string | null) => void }) {
+interface Props {
+  onRoom: (room: Room, notice: string | null) => void;
+  /** Goes back to the room already measured, if there is one. */
+  onReturn: (() => void) | null;
+}
+
+export function MeasureScreen({ onRoom, onReturn }: Props) {
+  const window = useWindowDimensions();
+  const isWide = window.width > window.height;
   const [canScan, setCanScan] = useState(false);
   const [plan, setPlan] = useState<PlanImage | null>(null);
   const [width, setWidth] = useState("");
@@ -61,14 +69,15 @@ export function MeasureScreen({ onRoom }: { onRoom: (room: Room, notice: string 
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-      <View style={styles.brand}>
-        <LogoMark size={168} />
+    <ScrollView contentContainerStyle={[styles.page, isWide && styles.side]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <View style={[styles.brand, isWide && styles.brandSide]}>
+        <LogoMark size={window.height < 500 ? 120 : 168} />
         <Wordmark width={190} />
         <Text style={styles.tagline}>Independent furniture, true to scale</Text>
       </View>
-      <View style={styles.content}>
+      <View style={[styles.content, isWide && styles.contentSide]}>
         <Text accessibilityRole="header" style={styles.title}>Measure your room</Text>
+        {onReturn && <Button label="Go back to your room" onPress={onReturn} />}
         {canScan ? (
           <Button primary label="Scan with the camera" onPress={scan} />
         ) : (
@@ -93,7 +102,10 @@ const styles = StyleSheet.create({
   page: { flexGrow: 1 },
   brand: { alignItems: "center", gap: 12, paddingTop: 20, paddingBottom: 28, backgroundColor: palette.claret },
   tagline: { fontFamily: fonts.sans, fontSize: 15, color: ON_CLARET },
-  content: { padding: 24, gap: 16 },
+  side: { flexDirection: "row" },
+  brandSide: { flex: 2, justifyContent: "center" },
+  content: { padding: 24, gap: 16, width: "100%", maxWidth: 560, alignSelf: "center" },
+  contentSide: { flex: 3, width: "auto", maxWidth: 640 },
   title: { ...shared.title, fontSize: 28, lineHeight: 38 },
   typed: { gap: 12, marginTop: 8, paddingTop: 20, borderTopWidth: 1, borderTopColor: palette.line },
   row: { flexDirection: "row", gap: 12 },

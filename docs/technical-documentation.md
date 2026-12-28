@@ -1,6 +1,6 @@
 # Alcove+ technical documentation
 
-This describes how the Alcove+ prototype works today, for engineers who are new to the codebase. It is based on the code at commit `7db4b0b` (27 December 2026). For installation and run commands, see the [README](../README.md).
+This describes how the Alcove+ prototype works today, for engineers who are new to the codebase. It was last updated on 27 December 2026. For installation and run commands, see the [README](../README.md).
 
 **Contents**
 
@@ -33,7 +33,9 @@ Alcove+ lets a shopper see independent makers' furniture in their own home at it
 | Doorway (delivery) check | Yes | Yes |
 | 3D view and walk-through | Yes | No |
 | Wall and floor finishes | Yes | No |
-| Suggested layout within a budget | Yes, £2,000 fixed | No |
+| 3D preview of one piece | Yes | Through the camera viewer only |
+| Furniture adviser (chat and voice) | Design only, not connected | No |
+| Undo | Undo and redo | Undo |
 | See a piece in the real room (AR) | iPhone and iPad | iPhone and Android |
 | Saved between visits | Yes, in the browser | No |
 
@@ -56,9 +58,8 @@ flowchart LR
   core --> web
   core --> mobile
   ar -->|room scan| mobile
-  web -->|POST /api/layout/optimise| service
   core -->|stated sizes| pipeline
-  pipeline -->|GLB and USDZ| models
+  pipeline -->|GLB, USDZ and photos| models
   models --> web
   models --> mobile
 ```
@@ -69,12 +70,12 @@ flowchart LR
 | [apps/web](../apps/web) | The browser app: 2D plan, 3D scene, room setup, saving |
 | [apps/mobile](../apps/mobile) | The phone app: measuring, 2D plan, AR placement |
 | [apps/mobile/modules/alcove-ar](../apps/mobile/modules/alcove-ar) | Native scanning and AR, as a local Expo module |
-| [services/layout](../services/layout) | Chooses and positions furniture within a budget |
+| [services/layout](../services/layout) | Chooses and positions furniture within a budget. Neither app calls it at the moment. |
 | [pipeline](../pipeline) | Turns a maker's 3D file into checked, compressed models |
 
-Most work happens on the shopper's device. The only call to the project's own backend is the layout suggestion, so everything else works when the Python service is not running.
+All the work happens on the shopper's device. Neither app calls the project's own backend.
 
-`packages/core` is consumed as TypeScript source and has no build step. It exposes four entry points: `.`, `./store`, `./plan-trace` and `./products.json`. Next.js compiles it through `transpilePackages`.
+`packages/core` is consumed as TypeScript source and has no build step. It exposes five entry points: `.`, `./store`, `./undo`, `./plan-trace` and `./products.json`. Next.js compiles it through `transpilePackages`.
 
 ## 3. Units and coordinates
 
@@ -121,11 +122,12 @@ One Zustand store, `useRoom` in [store.ts](../packages/core/src/store.ts), drive
 | `enterRoom` | Stores the current room's layout and loads the next one |
 | `add` | Places a piece in the first free spot, or in the middle of the room if there is none |
 | `move`, `rotate`, `remove` | Change one piece. `rotate` turns it 90°. |
-| `replaceAll` | Swaps every placement in the active room, used by layout suggestions |
 | `setFinish`, `setAccessWidth` | Change the decoration or the doorway width |
 | `restore` | Loads a saved home |
 
 Use `layoutOf(state, id)` to read any room's layout. The active room's entry in `layouts` can be out of date, because its live values are held at the top level.
+
+[undo.ts](../packages/core/src/undo.ts) watches the store once `trackUndo` is called, and keeps up to 50 earlier homes. One drag is one step. Changing rooms and typing a doorway width aren't recorded.
 
 Placements that don't fit are allowed. The interface reports the problem instead of blocking the move.
 
@@ -226,17 +228,35 @@ On the review screen the shopper can rename, join or remove rooms. Typing one re
 
 ## 8. Web app
 
-The app is a single page, [app/page.tsx](../apps/web/app/page.tsx), which renders `Workspace`. The 2D and 3D views load only in the browser because they need canvas APIs.
+There are two pages: [`/`](../apps/web/app/page.tsx) renders `RoomSetup` and [`/room`](../apps/web/app/room/page.tsx) renders `Workspace`. The 2D and 3D views load only in the browser because they need canvas APIs.
+
+Steps and overlays are kept in the address, so Back and Forward work everywhere: `?step=plan` and `?step=trace` on the first page, and `?piece=<id>`, `?large=1` and `?view=walk` on the second. [overlay.ts](../apps/web/lib/overlay.ts) opens and closes them.
 
 | Component | Role |
 | --- | --- |
-| [Workspace](../apps/web/components/Workspace.tsx) | Page layout, catalogue, view controls, list of pieces with verdicts, layout suggestion |
+| [Workspace](../apps/web/components/Workspace.tsx) | The room page: view controls, and which panels show at each screen size |
+| [AppShell](../apps/web/components/AppShell.tsx) | Shared by both pages: saving, undo, messages, and the floor plan being worked on |
+| [AppHeader](../apps/web/components/AppHeader.tsx) | The bar with the steps |
+| [Catalogue](../apps/web/components/Catalogue.tsx) | Grid of furniture with photos, search and type filter |
+| [ProductPreview](../apps/web/components/ProductPreview.tsx) | One piece in 3D, with its size, fit and doorway checks |
+| [PieceList](../apps/web/components/PieceList.tsx) | Pieces in the room, with verdicts and total |
+| [Adviser](../apps/web/components/Adviser.tsx) | Chat and voice design. Every control that would send something is disabled. |
 | [RoomSetup](../apps/web/components/RoomSetup.tsx) | Plan upload and typed sizes |
 | [PlanReview](../apps/web/components/PlanReview.tsx) | Runs the plan reader and shows the result for correction |
 | [PlanTracer](../apps/web/components/PlanTracer.tsx) | Hand tracing: corners, doors, then one wall's length |
-| [FloorPlan](../apps/web/components/FloorPlan.tsx) | 2D plan in Konva. Drag to move, double-click to turn, right-click to remove, click another room to enter it. |
+| [FloorPlan](../apps/web/components/FloorPlan.tsx) | 2D plan in Konva. Drag to move, press to select, press another room to enter it. The arrow keys, R and Delete work on the selected piece. |
 | [RoomScene](../apps/web/components/RoomScene.tsx) | The 3D scene and its camera modes |
 | [Finishes](../apps/web/components/Finishes.tsx) | Six wall colours and six floors, chosen per room |
+
+### Screen sizes
+
+| Width | Layout |
+| --- | --- |
+| Under 760 px | One panel at a time, with tabs along the bottom |
+| 760 to 1199 px | Catalogue and room. The adviser slides over from the right. |
+| 1200 px and over | Catalogue, room and adviser side by side |
+
+The plan and 3D view share one space, and appear side by side when the middle column is at least 900 px wide. That space has its own height in `globals.css`, so other content can't squash it.
 
 ### 3D scene
 
@@ -260,19 +280,13 @@ The code in [components/scene](../apps/web/components/scene) generates walls, op
 
 [savedHome.ts](../apps/web/lib/savedHome.ts) writes the home, layouts, finishes and doorway width to `localStorage` under `alcove-home-1` on every store change. On load it ignores unusable data and drops products that no longer exist. Change the key's number if the shape of `SavedHome` changes.
 
-### Suggested layouts
-
-`Workspace` leaves out products that are too big for the doorway, then posts the rest with the active room and a budget of £2,000. A successful response replaces everything in that room.
-
 ### AR in the browser
 
 [ar.ts](../apps/web/lib/ar.ts) opens the product's USDZ file in Apple's AR Quick Look with resizing turned off. The button appears only on iPhones and iPads.
 
 ### Configuration
 
-| Setting | Default | Purpose |
-| --- | --- | --- |
-| `LAYOUT_SERVICE_URL` | `http://127.0.0.1:8000` | Where `/api/layout/*` requests are forwarded by [next.config.ts](../apps/web/next.config.ts) |
+The web app has no settings of its own.
 
 `npm run dev` and `npm run build` first copy the Tesseract files into `public/ocr`, which is not committed.
 
@@ -281,7 +295,9 @@ The code in [components/scene](../apps/web/components/scene) generates walls, op
 The app has two states, held in [App.tsx](../apps/mobile/src/App.tsx) without a navigation library:
 
 - [MeasureScreen](../apps/mobile/src/MeasureScreen.tsx) gets a room by camera scan, plan tracing ([PlanScreen](../apps/mobile/src/PlanScreen.tsx)) or typed size.
-- [RoomScreen](../apps/mobile/src/RoomScreen.tsx) shows the 2D plan, the catalogue, the fit and doorway checks, and the AR button.
+- [RoomScreen](../apps/mobile/src/RoomScreen.tsx) shows the 2D plan, a grid of furniture, and the fit and doorway checks. Pressing a piece opens [ProductSheet](../apps/mobile/src/ProductSheet.tsx), which has the AR button.
+
+Every screen works upright and on its side, and on iPads. Wide screens put the plan beside the rest instead of above it.
 
 Tracing shares the `usePlanTrace` hook with the web app. The room and its furniture are lost when the app closes.
 
@@ -304,7 +320,7 @@ The native code means Expo Go can't run the app. See the README for how to build
 
 ## 10. Layout service
 
-A stateless FastAPI app in [main.py](../services/layout/alcove_layout/main.py). It has no authentication. Interactive API documentation is at `/docs` while it runs.
+Neither app calls this service at the moment. It is a stateless FastAPI app in [main.py](../services/layout/alcove_layout/main.py). It has no authentication. Interactive API documentation is at `/docs` while it runs.
 
 | Endpoint | Purpose | Errors |
 | --- | --- | --- |
@@ -312,7 +328,7 @@ A stateless FastAPI app in [main.py](../services/layout/alcove_layout/main.py). 
 | `POST /optimise` | Chooses and positions products | 422 if the request is invalid or the room isn't an upright rectangle |
 | `POST /floor-plan/walls` | Finds long straight dark lines in an uploaded image, in pixels | 413 over 10 MB, 422 if it isn't an image |
 
-The apps don't call `/floor-plan/walls`. Floor plans are read in the browser, as described in [section 7](#7-reading-a-floor-plan).
+Floor plans are read in the browser, as described in [section 7](#7-reading-a-floor-plan).
 
 ### `POST /optimise`
 
@@ -362,6 +378,7 @@ The request models in [models.py](../services/layout/alcove_layout/models.py) ar
 4. Builds two compressed versions, simplified to their triangle budgets, with JPEG textures and Meshopt compression.
 5. Checks both against their budgets, and checks their sizes again.
 6. Publishes to `apps/web/public/models/<id>/` only if every check passes.
+7. Takes the catalogue photo, `photo.webp`, with [photo.py](../pipeline/blender/photo.py). `npm run photo` does this step alone.
 
 | File | Triangles, at most | File size, at most | Texture size |
 | --- | --- | --- | --- |
@@ -377,7 +394,7 @@ Setup and run commands are in the [README](../README.md#set-up). These are the c
 
 | Command | Covers |
 | --- | --- |
-| `npm test` | 81 Vitest tests in `packages/core` |
+| `npm test` | 88 Vitest tests in `packages/core` |
 | `npm run typecheck` | `core`, `web` and `mobile` |
 | `npm run build` | Production build of the web app |
 | `python -m pytest`, from `services/layout` | 6 tests of the API and optimiser |
@@ -391,17 +408,15 @@ The web components, mobile screens, native modules and pipeline have no automate
 | `Product`, `Room`, `KeepClear` or `Placement` types | `services/layout/alcove_layout/models.py` |
 | `RoomScan` type | `RoomScanFormat.swift` and `RoomScanContract.kt` |
 | Shape of `SavedHome` | The storage key in `savedHome.ts` |
-| A new product with a model | `products.json`, `models.ios.ts` and `models.android.ts` |
+| A new product with a model | `products.json`, `models.ios.ts`, `models.android.ts` and `photos.ts` |
 | A new finish | `apps/web/lib/finishes.ts`, plus textures in `public/materials` for a floor |
 
 ## 13. Known limitations
 
-**Layout suggestions**
+**Layout service**
 
 - Only rectangular rooms are supported.
-- The service ignores `fittings`, so a suggestion for a kitchen or bathroom can overlap the units or suite. The app then reports that the piece doesn't fit.
-- A suggestion replaces the room's existing furniture, and there is no undo.
-- The £2,000 budget is a constant in `Workspace.tsx`.
+- The service ignores `fittings`, so a suggestion for a kitchen or bathroom can overlap the units or suite.
 - Pieces are packed by floor area, without regard to style, comfort or walking space.
 
 **Floor plans**
@@ -420,7 +435,7 @@ The web components, mobile screens, native modules and pipeline have no automate
 **Rooms and platforms**
 
 - Rooms that were typed, traced or scanned have no windows. Typed rooms and Android scans have no doors either.
-- The mobile app doesn't save, and has no 3D view, multi-room support or layout suggestions.
+- The mobile app doesn't save, and has no 3D room view or multi-room support.
 - Homes don't sync between the web and mobile apps.
 
 **Before a public release**

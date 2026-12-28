@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { describeRoom, homeFromPlan, joinRooms, parseCm, removeRoom, roomCm, roomIn, type Home, type PlanReading, type RoomKind } from "@alcove/core";
 import { extent } from "@alcove/core/store";
-import { readPlanImage, type PlanImage, type ReadingStage } from "@/lib/readPlan";
-import { Logo } from "./Logo";
+import { readPlanImage, type ReadingStage } from "@/lib/readPlan";
+import { cm } from "@/lib/words";
+import { useShell, type PlanDraft } from "./AppShell";
+import { Icon } from "./Icon";
 
 const stages: Record<ReadingStage, string> = { words: "Reading the room names and sizes", rooms: "Finding the walls, doors and windows", names: "Taking a closer look at each room" };
 const scaleNotes: Record<PlanReading["scaleFrom"], string> = {
@@ -14,38 +16,39 @@ const scaleNotes: Record<PlanReading["scaleFrom"], string> = {
 };
 const openingNames = { door: "Doors", window: "Windows", opening: "Archways" };
 
-const cm = (mm: number) => Math.round(mm / 10);
 const kindOf = (name: string, before: RoomKind): RoomKind => {
   const { kind } = describeRoom([{ text: name, x: 0, y: 0, width: 1, height: 1 }]);
   return kind === "other" ? before : kind;
 };
 
-interface Props { image: PlanImage; onHome: (home: Home) => void; onTrace: () => void; onCancel: () => void }
+interface Props { draft: PlanDraft; onHome: (home: Home) => void; onTrace: () => void; onCancel: () => void }
 
 /** Reads the plan by itself, then shows what it found so mistakes can be put right before walking in. */
-export function PlanReview({ image, onHome, onTrace, onCancel }: Props) {
+export function PlanReview({ draft, onHome, onTrace, onCancel }: Props) {
+  const { setDraft } = useShell();
   const [stage, setStage] = useState<ReadingStage>("words");
-  const [reading, setReading] = useState<PlanReading | null>(null);
   const [failed, setFailed] = useState(false);
-  const [home, setHome] = useState<Home | null>(null);
-  const [checked, setChecked] = useState("");
-  const [width, setWidth] = useState("");
+  const { image, checked, width } = draft;
+  const { reading, home } = draft.found ?? { reading: null, home: null };
+  const isRead = draft.found !== null;
+  const change = (changes: Partial<PlanDraft>) => setDraft((now) => now && { ...now, ...changes });
+  const setHome = (next: Home) => change({ found: { reading: reading!, home: next } });
 
   useEffect(() => {
+    if (isRead) return;
+    setFailed(false);
     const stop = new AbortController();
     readPlanImage(image, setStage, stop.signal).then(
       (found) => {
         if (stop.signal.aborted) return;
         const next = found && homeFromPlan(found);
         if (!next || next.rooms.length === 0) return setFailed(true);
-        setReading(found);
-        setHome(next);
-        setChecked(next.rooms[0]!.id);
+        setDraft((now) => now && { ...now, found: { reading: found, home: next }, checked: next.rooms[0]!.id });
       },
       () => { if (!stop.signal.aborted) setFailed(true); },
     );
     return () => stop.abort();
-  }, [image]);
+  }, [image, isRead, setDraft]);
 
   // Where the home sits on the picture.
   const place = useMemo(() => {
@@ -75,7 +78,7 @@ export function PlanReview({ image, onHome, onTrace, onCancel }: Props) {
         </figure>
         <h1>Reading your plan</h1>
         <p role="status">{stages[stage]}</p>
-        <button className="quiet" onClick={onCancel}>Cancel</button>
+        <button onClick={onCancel}>Cancel</button>
       </main>
     );
   }
@@ -103,14 +106,13 @@ export function PlanReview({ image, onHome, onTrace, onCancel }: Props) {
   return (
     <main className="review">
       <header className="tracer-head">
-        <Logo />
+        <button className="icon-button" aria-label="Back" title="Back" onClick={onCancel}><Icon name="back" /></button>
         <div className="tracer-title">
           <h1>We found {home.rooms.length === 1 ? "one room" : `${home.rooms.length} rooms`}</h1>
           <p>{scaleNotes[reading.scaleFrom]}</p>
         </div>
         <div className="row">
-          <button className="primary" onClick={finish} disabled={home.rooms.length === 0}>Walk in</button>
-          <button onClick={onCancel}>Cancel</button>
+          <button className="primary" onClick={finish}>Walk in <Icon name="next" /></button>
         </div>
       </header>
       <div className="review-body">
@@ -137,8 +139,8 @@ export function PlanReview({ image, onHome, onTrace, onCancel }: Props) {
                 <li key={r.id}>
                   <i className={`kind-${r.kind}`} />
                   <input aria-label={`Name of ${r.name || "this room"}`} value={r.name} onChange={(e) => rename(r.id, e.target.value)} />
-                  <span className="piece-detail">{cm(size.width * correction)} × {cm(size.depth * correction)} cm</span>
-                  <button className="quiet" aria-label={`Remove ${r.name}`} onClick={() => setHome(removeRoom(home, r.id))} disabled={home.rooms.length === 1}>Remove</button>
+                  <span className="muted">{cm(size.width * correction)} × {cm(size.depth * correction)} cm</span>
+                  <button className="plain" aria-label={`Remove ${r.name}`} onClick={() => setHome(removeRoom(home, r.id))} disabled={home.rooms.length === 1}>Remove</button>
                 </li>
               );
             })}
@@ -157,14 +159,14 @@ export function PlanReview({ image, onHome, onTrace, onCancel }: Props) {
           <h2>Correct the size</h2>
           <p>If a size looks wrong, type one real width. Every room changes to match.</p>
           <div className="row check">
-            <select aria-label="Room you measured" value={room.id} onChange={(e) => setChecked(e.target.value)}>
+            <select aria-label="Room you measured" value={room.id} onChange={(e) => change({ checked: e.target.value })}>
               {home.rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
             <span className="measure">
-              <input aria-label="Its real width in centimetres" inputMode="decimal" placeholder={String(cm(extent(room).width))} value={width} onChange={(e) => setWidth(e.target.value)} /> cm wide
+              <input aria-label="Its real width in centimetres" inputMode="decimal" placeholder={String(cm(extent(room).width))} value={width} onChange={(e) => change({ width: e.target.value })} /> cm wide
             </span>
           </div>
-          <p>Not right? <button className="quiet" onClick={onTrace}>Mark one room by hand</button></p>
+          <p>Not right? <button className="plain" onClick={onTrace}>Mark one room by hand</button></p>
         </section>
       </div>
     </main>

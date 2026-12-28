@@ -1,10 +1,16 @@
 "use client";
 
-import { useEffect, useState, type ChangeEvent } from "react";
-import { cutOutCm, palette, parseCm, roomCm, roomCorners, roomFromMeasurements, type Home, type MissingCorner, type Room } from "@alcove/core";
-import { extent } from "@alcove/core/store";
-import { Logo, LogoMark } from "./Logo";
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { cutOutCm, palette, parseCm, roomCm, roomCorners, roomFromMeasurements, type MissingCorner, type Room } from "@alcove/core";
+import { extent, sampleSaved, useRoom } from "@alcove/core/store";
+import { openOverlay, useOverlay } from "@/lib/overlay";
 import type { PlanImage } from "@/lib/readPlan";
+import { AppHeader } from "./AppHeader";
+import { useShell } from "./AppShell";
+import { Icon } from "./Icon";
 import { PlanReview } from "./PlanReview";
 import { PlanTracer } from "./PlanTracer";
 
@@ -14,7 +20,7 @@ const cornerNames: Record<MissingCorner["corner"], string> = { "top left": "Top 
 
 async function readImage(file: File): Promise<PlanImage> {
   const url = URL.createObjectURL(file);
-  const image = new Image();
+  const image = new window.Image();
   image.src = url;
   try {
     await image.decode();
@@ -65,6 +71,7 @@ function TypedSize({ onRoom }: { onRoom: (room: Room) => void }) {
   }
 
   const result = measure();
+  const problem = tried && typeof result === "string" ? result : null;
   return (
     <form
       noValidate
@@ -98,68 +105,135 @@ function TypedSize({ onRoom }: { onRoom: (room: Room) => void }) {
         </>
       )}
       {typeof result !== "string" && <Preview room={result} />}
-      {tried && typeof result === "string" && <p role="alert" className="warning">{result}</p>}
-      <button type="submit">Use this size</button>
+      {problem && <p role="alert" className="warning">{problem}</p>}
+      <button type="submit" className="primary">Use this size <Icon name="next" /></button>
     </form>
   );
 }
 
-/** The ways to describe a room in a browser. Camera scanning is in the phone app. */
-export function RoomSetup({ onHome, onRoom, onCancel }: { onHome: (home: Home) => void; onRoom: (room: Room) => void; onCancel: () => void }) {
-  const [plan, setPlan] = useState<PlanImage | null>(null);
-  const [byHand, setByHand] = useState(false);
+/** Where everyone starts: the ways to describe a home in a browser. Camera scanning is in the phone app. */
+export function RoomSetup() {
+  const router = useRouter();
+  const step = useOverlay("step");
+  const { draft, setDraft, trace, notify, ready } = useShell();
+  const { home, activeRoom, isOwnRoom, placements, layouts, setHome, setRoom, restore } = useRoom();
   const [error, setError] = useState<string | null>(null);
+  const [isOver, setIsOver] = useState(false);
 
-  useEffect(() => {
-    if (plan) return () => URL.revokeObjectURL(plan.url);
-  }, [plan]);
-
-  async function choosePlan(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+  async function choosePlan(file: File | undefined) {
     if (!file) return;
     setError(null);
     try {
-      setPlan(await readImage(file));
+      const image = await readImage(file);
+      setDraft(() => ({ image, found: null, checked: "", width: "" }));
+      trace.startAgain();
+      openOverlay("step", "plan");
     } catch {
       setError("That file isn't an image we can open. If it's a PDF, take a screenshot of the plan.");
     }
   }
 
-  function choosePlanAgain() {
-    setPlan(null);
-    setByHand(false);
+  /** Replacing a home can be undone, so nobody loses their furniture by looking at another plan. */
+  function moveIn(change: () => void, view = "") {
+    const hadHome = isOwnRoom;
+    change();
+    router.push(`/room${view}`);
+    if (hadHome) notify("Your last home was replaced.", true);
   }
 
-  if (plan && byHand) return <PlanTracer image={plan} onRoom={onRoom} onCancel={choosePlanAgain} />;
-  if (plan) return <PlanReview image={plan} onHome={onHome} onTrace={() => setByHand(true)} onCancel={choosePlanAgain} />;
-
-  return (
-    <div className="setup">
-      <div className="setup-brand">
-        <LogoMark />
-        <Logo />
-        <p>Independent furniture, true to scale</p>
+  if (draft && step === "trace") {
+    return (
+      <div className="screen">
+        <AppHeader step={0} />
+        <PlanTracer image={draft.image} onRoom={(room) => moveIn(() => setRoom(room))} onCancel={() => router.back()} />
       </div>
-      <main>
-        <h1>Set up your home</h1>
-        <section>
-          <h2>From a floor plan</h2>
-          <p>Choose a picture of the plan, such as the one from the property listing. We find the rooms, doors and windows, and read the sizes. It stays on your device.</p>
-          <label className="button primary">
-            Choose a floor plan
-            <input type="file" accept="image/*" aria-label="Floor plan image" onChange={choosePlan} />
-          </label>
-          {error && <p role="alert" className="warning">{error}</p>}
-        </section>
-        <section>
-          <h2>One room, from a tape measure</h2>
-          <TypedSize onRoom={onRoom} />
-        </section>
-        <section className="phone-only">
-          <h2>With your camera</h2>
-          <p>Browsers can't scan rooms. Camera scanning is in the Alcove+ app, on an iPhone Pro, an iPad Pro or an Android phone with AR.</p>
-        </section>
-        <button className="quiet" onClick={onCancel}>Go back</button>
+    );
+  }
+  if (draft && step === "plan") {
+    return (
+      <div className="screen">
+        <AppHeader step={0} />
+        <PlanReview
+          key={draft.image.url}
+          draft={draft}
+          onHome={(next) => moveIn(() => setHome(next), "?view=walk")}
+          onTrace={() => router.push("/?step=trace")}
+          onCancel={() => router.back()}
+        />
+      </div>
+    );
+  }
+
+  const pieces = placements.length + Object.entries(layouts).reduce((sum, [id, layout]) => sum + (id === activeRoom ? 0 : layout.placements.length), 0);
+  return (
+    <div className="screen">
+      <AppHeader step={0} />
+      <main className="setup">
+        <div className="setup-picture">
+          <div><span><Image src="/setup.webp" alt="A living room furnished in Alcove+" fill sizes="(max-width: 1000px) 100vw, 45vw" preload /></span></div>
+        </div>
+        <div className="setup-choices">
+          <div>
+            <h1>Set up your home</h1>
+            <p className="lead">Then try furniture in it at its real size, before you buy.</p>
+          </div>
+
+          {ready && isOwnRoom && (
+            <Link className="option continue" href="/room">
+              <Icon name="room" size={28} />
+              <span>
+                <strong>Carry on with your home</strong>
+                <span className="muted">{home.rooms.length === 1 ? "1 room" : `${home.rooms.length} rooms`}, {pieces === 1 ? "1 piece" : `${pieces} pieces`} of furniture. Saved on this device.</span>
+              </span>
+              <Icon name="next" />
+            </Link>
+          )}
+
+          <section className="option-form">
+            <h2>Use a floor plan</h2>
+            <p className="muted">We find the rooms, doors and windows, and read the sizes. The picture stays on your device.</p>
+            <label
+              className={`drop ${isOver ? "is-over" : ""}`}
+              onDragOver={(e) => { e.preventDefault(); setIsOver(true); }}
+              onDragLeave={() => setIsOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setIsOver(false);
+                choosePlan(e.dataTransfer.files[0]);
+              }}
+            >
+              <Icon name="upload" size={28} />
+              <strong>Choose a floor plan</strong>
+              <span className="muted">A picture from the property listing works well</span>
+              <input
+                type="file"
+                accept="image/*"
+                aria-label="Floor plan image"
+                onChange={(e) => {
+                  choosePlan(e.target.files?.[0]);
+                  // Lets the same picture be chosen again after going back.
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            {error && <p role="alert" className="warning">{error}</p>}
+          </section>
+
+          <section className="option-form">
+            <h2>Type the size of one room</h2>
+            <TypedSize onRoom={(room) => moveIn(() => setRoom(room))} />
+            <p className="muted phone-only">Browsers can't scan rooms. The Alcove+ app can, on an iPhone Pro, an iPad Pro or an Android phone with AR.</p>
+          </section>
+
+          <button className="option" onClick={() => (isOwnRoom ? moveIn(() => restore(sampleSaved())) : router.push("/room"))}>
+            <Icon name="sofa" size={28} />
+            <span>
+              <strong>Look round a sample flat</strong>
+              <span className="muted">Five rooms, ready to furnish</span>
+            </span>
+            <Icon name="next" />
+          </button>
+        </div>
       </main>
     </div>
   );

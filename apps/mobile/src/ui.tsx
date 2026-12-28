@@ -1,6 +1,7 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { G, Path, Rect } from "react-native-svg";
 import { logoCrosses, logoShapes, palette, products, seatOf, wordmark, type Product } from "@alcove/core";
+import { photos } from "./photos";
 
 /** Font names as loaded in App.tsx. */
 export const fonts = { serif: "LibreCaslon", serifItalic: "LibreCaslonItalic", sans: "Cabin", bold: "CabinBold" };
@@ -63,17 +64,27 @@ export function ProductSymbol({ product }: { product: Product }) {
   );
 }
 
+/** A picture of the piece, or its outline from above if it has no picture yet. */
+export function ProductPicture({ product }: { product: Product }) {
+  const photo = photos[product.id];
+  return (
+    <View style={styles.picture}>
+      {photo === undefined ? <ProductSymbol product={product} /> : <Image source={photo} resizeMode="contain" style={styles.photo} />}
+    </View>
+  );
+}
+
 /** Text and field styles used on more than one screen. */
 export const shared = StyleSheet.create({
   title: { fontFamily: fonts.serif, fontSize: 24, lineHeight: 32, color: palette.navy },
   text: { fontFamily: fonts.sans, fontSize: 16, lineHeight: 22, color: palette.navy },
-  input: { minHeight: 48, borderWidth: 1, borderColor: palette.muted, borderRadius: 2, backgroundColor: palette.paper, paddingHorizontal: 12, fontFamily: fonts.sans, fontSize: 16, color: palette.navy },
+  input: { minHeight: 48, borderWidth: 1, borderColor: palette.muted, borderRadius: 10, backgroundColor: palette.paper, paddingHorizontal: 12, fontFamily: fonts.sans, fontSize: 16, color: palette.navy },
   fits: { color: palette.fits },
   warning: { color: palette.warning },
 });
 
 const styles = StyleSheet.create({
-  button: { minHeight: 48, paddingHorizontal: 18, justifyContent: "center", alignItems: "center", borderRadius: 2, borderWidth: 1, borderColor: palette.navy },
+  button: { minHeight: 48, paddingHorizontal: 18, justifyContent: "center", alignItems: "center", borderRadius: 10, borderWidth: 1, borderColor: palette.navy },
   primary: { backgroundColor: palette.claret, borderColor: palette.claret },
   onClaret: { borderColor: palette.brass },
   amber: { backgroundColor: palette.amber, borderColor: palette.amber },
@@ -82,4 +93,6 @@ const styles = StyleSheet.create({
   label: { fontFamily: fonts.bold, fontSize: 16, color: palette.navy },
   pale: { color: palette.ivory },
   dark: { color: palette.navy },
+  picture: { flex: 1, alignItems: "center", justifyContent: "center", overflow: "hidden", backgroundColor: "#efedea" },
+  photo: { width: "100%", height: "100%" },
 });

@@ -3,7 +3,7 @@
     "name": "Alcove+",
     "slug": "alcove-prototype",
     "version": "0.1.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
     "platforms": [
@@ -11,6 +11,7 @@
       "android"
     ],
     "ios": {
+      "supportsTablet": true,
       "bundleIdentifier": "com.alcoveplus.prototype",
       "infoPlist": {
         "NSCameraUsageDescription": "Alcove+ uses the camera to measure your room and show furniture in it. Video never leaves your phone."

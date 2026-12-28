@@ -1,21 +1,29 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { checkDoorway, describeFit, doorwayCm, doorwayWidth, formatPounds, parseCm, products, roomIn, type Product } from "@alcove/core";
+import { formatPounds, products, roomIn } from "@alcove/core";
 import { extent, fitOf, productOf, useRoom } from "@alcove/core/store";
-import { canViewInRoom, viewInRoom } from "@/lib/ar";
-import { keepHomeSaved } from "@/lib/savedHome";
-import { suggestLayout } from "@/lib/suggestLayout";
+import { redo, undo, useUndo } from "@alcove/core/undo";
+import { closeOverlay, openOverlay, useOverlay } from "@/lib/overlay";
+import { useIsWide, useMedia } from "@/lib/useMedia";
+import { cm } from "@/lib/words";
+import { Adviser } from "./Adviser";
+import { AppHeader } from "./AppHeader";
+import { useShell } from "./AppShell";
+import { Catalogue } from "./Catalogue";
 import { Finishes } from "./Finishes";
-import { Logo } from "./Logo";
-import { ProductSymbol } from "./ProductSymbol";
+import { Icon, type IconName } from "./Icon";
+import { PieceList } from "./PieceList";
 import type { ViewMode } from "./RoomScene";
-import { RoomSetup } from "./RoomSetup";
+import type { OrbitHandle } from "./scene/Orbit";
+import { ViewButtons } from "./ViewButtons";
 
-// Both views need browser canvas APIs, so they never render on the server.
+// These need browser canvas APIs, so they never render on the server.
 const FloorPlan = dynamic(() => import("./FloorPlan"), { ssr: false });
 const RoomScene = dynamic(() => import("./RoomScene"), { ssr: false });
+const ProductPreview = dynamic(() => import("./ProductPreview"), { ssr: false });
 
 const views: { mode: ViewMode; name: string; help: string }[] = [
   { mode: "room", name: "Room", help: "Drag to look around" },
@@ -23,203 +31,167 @@ const views: { mode: ViewMode; name: string; help: string }[] = [
   { mode: "walk", name: "Walk through", help: "Drag to look, tap the floor to walk" },
 ];
 
-const BUDGET_PENCE = 200_000;
+/** The width at which the plan and the 3D view are both big enough side by side. */
+const SPLIT_PX = 900;
 
-const cm = (mm: number) => Math.round(mm / 10);
-const sizeText = ({ size }: Product) => `${cm(size.width)} × ${cm(size.depth)} × ${cm(size.height)} cm`;
+type Pane = "room" | "furniture" | "adviser";
+const panes: { pane: Pane; name: string; icon: IconName }[] = [
+  { pane: "room", name: "Room", icon: "room" },
+  { pane: "furniture", name: "Furniture", icon: "sofa" },
+  { pane: "adviser", name: "Adviser", icon: "chat" },
+];
 
 export function Workspace() {
-  const { home, activeRoom, enterRoom, setHome, room, isOwnRoom, placements, accessWidth, setAccessWidth, setRoom, add, rotate, remove, replaceAll } = useRoom();
-  const [settingUp, setSettingUp] = useState(false);
-  const [doorwayText, setDoorwayText] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [mode, setMode] = useState<ViewMode>("room");
-  const [bigView, setBigView] = useState(false);
-  const [canView, setCanView] = useState(false);
-  const roomButtons = useRef<HTMLSpanElement>(null);
+  const { home, activeRoom, enterRoom, room, isOwnRoom, placements, add, remove } = useRoom();
+  const { notify } = useShell();
+  const canUndo = useUndo((s) => s.past.length > 0);
+  const canRedo = useUndo((s) => s.future.length > 0);
+  const [mode, setMode] = useState<ViewMode>(useSearchParams().get("view") === "walk" ? "walk" : "room");
+  const [onPlan, setOnPlan] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Phones show one of these at a time.
+  const [pane, setPane] = useState<Pane>("room");
+  const hasSpaceForAdviser = useMedia("(min-width: 1200px)");
+  const [adviserChoice, setAdviserChoice] = useState<boolean | null>(null);
+  const adviserOpen = adviserChoice ?? hasSpaceForAdviser;
+
+  const stage = useRef<HTMLElement>(null);
+  const view = useRef<OrbitHandle>(null);
+  const roomButtons = useRef<HTMLDivElement>(null);
+  const isLarge = useOverlay("large") !== null;
+  const split = useIsWide(stage, SPLIT_PX) && !isLarge;
+  const viewedId = useOverlay("piece");
+  const viewed = products.find((p) => p.id === viewedId);
+
+  const planOnly = onPlan && !split;
+  const active = roomIn(home, activeRoom);
   const { width, depth } = extent(room);
-  const doorway = doorwayWidth(room, null);
-  const view = views.find((v) => v.mode === mode)!;
-
-  // Only the browser knows, so the button appears just after the page loads.
-  useEffect(() => setCanView(canViewInRoom()), []);
+  const problems = placements.filter((p) => !fitOf(room, p, placements).fits).length;
+  const total = placements.reduce((sum, p) => sum + productOf(p).pricePence, 0);
 
   useEffect(() => {
-    const stopSaving = keepHomeSaved();
-    const saved = useRoom.getState().accessWidth;
-    if (saved) setDoorwayText(String(saved / 10));
-    return stopSaving;
-  }, []);
-
-  useEffect(() => {
-    if (!bigView) return;
-    const close = (e: KeyboardEvent) => e.key === "Escape" && setBigView(false);
+    if (!isLarge) return;
+    const close = (e: KeyboardEvent) => e.key === "Escape" && closeOverlay("large");
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
-  }, [bigView]);
+  }, [isLarge]);
 
   // Keeps the current room's button in sight when there are more rooms than fit across.
   useEffect(() => {
     const bar = roomButtons.current;
     const button = bar?.querySelector<HTMLElement>("[aria-pressed=true]");
     if (bar && button) bar.scrollTo({ left: button.offsetLeft - bar.offsetLeft - (bar.clientWidth - button.offsetWidth) / 2, behavior: "smooth" });
-  }, [activeRoom, home, settingUp]);
+  }, [activeRoom, home, pane]);
 
-  function showSetup(show: boolean) {
-    setSettingUp(show);
-    window.scrollTo(0, 0);
+  function addPiece(id: string) {
+    add(id);
+    const now = useRoom.getState();
+    const placed = now.placements.at(-1)!;
+    const { name } = productOf(placed);
+    setSelectedId(placed.id);
+    if (fitOf(now.room, placed, now.placements).fits) notify(`${name} added to the ${active.name.toLowerCase()}.`, true);
+    else notify(`${name} added, but there's no clear space for it. Move or remove something.`, true);
   }
 
-  const pieces = placements.map((placement) => {
-    const product = productOf(placement);
-    return { placement, product, fit: fitOf(room, placement, placements), door: checkDoorway(product, room, accessWidth) };
-  });
-  const allFit = pieces.every((p) => p.fit.fits);
-  const total = pieces.reduce((sum, p) => sum + p.product.pricePence, 0);
-
-  async function suggest() {
-    setError(null);
-    const deliverable = products.filter((p) => checkDoorway(p, room, accessWidth)?.verdict !== "too-big");
-    try {
-      replaceAll(await suggestLayout(room, deliverable, BUDGET_PENCE));
-    } catch {
-      setError("Couldn't get a layout. The layout service must be running, and the room must be a rectangle.");
-    }
+  function removePiece(id: string) {
+    const piece = placements.find((p) => p.id === id);
+    if (!piece) return;
+    remove(id);
+    notify(`${productOf(piece).name} removed.`, true);
   }
 
-  if (settingUp) {
-    return (
-      <RoomSetup
-        onCancel={() => showSetup(false)}
-        onHome={(next) => {
-          setHome(next);
-          setMode("walk");
-          showSetup(false);
-        }}
-        onRoom={(next) => {
-          setRoom(next);
-          showSetup(false);
-        }}
-      />
-    );
+  function findOnPlan(id: string) {
+    setSelectedId(id);
+    setOnPlan(true);
+    stage.current?.scrollTo({ top: 0, behavior: "smooth" });
   }
+
+  const tabs = [
+    ...(split ? [] : [{ key: "plan", name: "Floor plan", pressed: planOnly, choose: () => setOnPlan(true) }]),
+    ...views.filter((v) => v.mode !== "floor" || home.rooms.length > 1).map((v) => ({ key: v.mode, name: v.name, pressed: !planOnly && v.mode === mode, choose: () => { setOnPlan(false); setMode(v.mode); } })),
+  ];
 
   return (
-    <div className="workspace">
-      <header className="rail">
-        <h1><Logo /></h1>
-        <section className="rail-room">
-          <h2>{isOwnRoom ? "Your home" : "Sample flat"}</h2>
-          <p className="room-size">{roomIn(home, activeRoom).name}</p>
-          <p className="saved">{cm(width)} × {cm(depth)} cm</p>
-          {isOwnRoom ? (
-            <button onClick={() => showSetup(true)}>Change home</button>
-          ) : (
-            <button className="primary" onClick={() => showSetup(true)}>Set up your home</button>
-          )}
-          {isOwnRoom && <p className="saved">Saved on this device</p>}
-        </section>
-        <section className="collection">
-          <h2>The collection</h2>
-          <ul>
-            {products.map((p) => (
-              <li key={p.id}>
-                <button aria-label={`Add ${p.name}, ${formatPounds(p.pricePence)}`} onClick={() => add(p.id)}>
-                  <ProductSymbol product={p} />
-                  <span className="piece-name">{p.name}</span>
-                  <span className="piece-detail">{sizeText(p)}</span>
-                  <span className="piece-price">{formatPounds(p.pricePence)}</span>
-                  <span className="plus" aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-        <section className="suggest">
-          <button className={isOwnRoom ? "primary" : undefined} onClick={suggest}>Suggest a layout under {formatPounds(BUDGET_PENCE)}</button>
-          {error && <p role="alert">{error}</p>}
-        </section>
-      </header>
+    <div className="screen">
+      <AppHeader step={1}>
+        <button className="icon-button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={undo}><Icon name="undo" /></button>
+        <button className="icon-button" aria-label="Redo" title="Redo (Ctrl+Y)" disabled={!canRedo} onClick={redo}><Icon name="redo" /></button>
+        <button className="adviser-toggle" aria-expanded={adviserOpen} aria-controls="adviser" onClick={() => setAdviserChoice(!adviserOpen)}><Icon name="chat" /> Adviser</button>
+      </AppHeader>
 
-      <main className="sheet">
-        <div className="views">
-          <figure>
-            <figcaption><strong>Floor plan</strong> Drag to move, double-click to turn</figcaption>
-            <FloorPlan />
-          </figure>
-          <figure className={bigView ? "big" : undefined}>
-            <figcaption>
-              <strong>{roomIn(home, activeRoom).name}</strong> {view.help}
-              <button className="quiet" onClick={() => setBigView(!bigView)}>{bigView ? "Close" : "View larger"}</button>
-              <span className="modes" role="group" aria-label="How to look round">
-                {views.filter((v) => v.mode !== "floor" || home.rooms.length > 1).map((v) => (
-                  <button key={v.mode} aria-pressed={v.mode === mode} onClick={() => setMode(v.mode)}>{v.name}</button>
-                ))}
-              </span>
-              {home.rooms.length > 1 && (
-                <span className="rooms" ref={roomButtons} role="group" aria-label="Rooms">
-                  {home.rooms.map((r) => <button key={r.id} aria-pressed={r.id === activeRoom} onClick={() => enterRoom(r.id)}>{r.name}</button>)}
-                </span>
-              )}
-            </figcaption>
-            <RoomScene mode={mode} />
+      <main className="workspace" data-pane={pane} data-adviser={adviserOpen ? "open" : "closed"}>
+        <h1 className="for-screen-readers">Furnish your home</h1>
+        <Catalogue onView={(id) => openOverlay("piece", id)} onAdd={addPiece} />
+
+        <section className="stage" aria-labelledby="room-title" ref={stage}>
+          <div className={`viewer ${isLarge ? "large" : ""}`}>
+            <div className="viewer-head">
+              <div className="viewer-title">
+                <h2 id="room-title">{active.name}</h2>
+                <p className="muted">{cm(width)} × {cm(depth)} cm{isOwnRoom ? "" : ", sample flat"}</p>
+              </div>
+              <div className="segments" role="group" aria-label="How to see the room">
+                {tabs.map((t) => <button key={t.key} aria-pressed={t.pressed} onClick={t.choose}>{t.name}</button>)}
+              </div>
+              <button className="expand" aria-label={isLarge ? "Close full screen" : "Full screen"} title={isLarge ? "Close full screen (Esc)" : "Full screen"} onClick={() => (isLarge ? closeOverlay("large") : openOverlay("large", "1"))}>
+                <Icon name={isLarge ? "close" : "expand"} size={18} /> <span>{isLarge ? "Close" : "Full screen"}</span>
+              </button>
+            </div>
+            {home.rooms.length > 1 && (
+              <div className="chips rooms" ref={roomButtons} role="group" aria-label="Rooms">
+                {home.rooms.map((r) => <button key={r.id} aria-pressed={r.id === activeRoom} onClick={() => { setSelectedId(null); enterRoom(r.id); }}>{r.name}</button>)}
+              </div>
+            )}
+            <div className="views" data-split={split}>
+              <div className="view" hidden={!split && !planOnly}>
+                <FloorPlan selectedId={selectedId} onSelect={setSelectedId} onRemove={removePiece} />
+                {!placements.some((p) => p.id === selectedId) && <p className="hint">Drag to move, press to select</p>}
+              </div>
+              <div className="view" hidden={planOnly}>
+                <RoomScene mode={mode} wheelZooms={isLarge} handle={view} />
+                {mode !== "walk" && <ViewButtons view={view} />}
+                <p className="hint">{views.find((v) => v.mode === mode)!.help}</p>
+              </div>
+            </div>
             <Finishes />
-          </figure>
-        </div>
-
-        <section className="schedule">
-          <div className="schedule-head">
-            <h2>In the {roomIn(home, activeRoom).name.toLowerCase()}</h2>
-            <p role="status" className={allFit ? "fits" : "warning"}>
-              {pieces.length > 0 && (allFit ? "Everything fits the room." : "Something doesn't fit the room.")}
-            </p>
-            <label>
-              Narrowest doorway on the way in
-              <span className="measure">
-                <input
-                  inputMode="decimal"
-                  placeholder={doorway ? String(cm(doorway)) : ""}
-                  value={doorwayText}
-                  onChange={(e) => {
-                    setDoorwayText(e.target.value);
-                    setAccessWidth(parseCm(e.target.value, doorwayCm));
-                  }}
-                />
-                cm
-              </span>
-            </label>
           </div>
-          {pieces.length === 0 ? (
-            <p className="empty">Nothing here yet. Add a piece from the collection to see if it fits.</p>
-          ) : (
-            <ul>
-              {pieces.map(({ placement, product, fit, door }) => (
-                <li key={placement.id}>
-                  <div>
-                    <span className="piece-name">{product.name}</span>
-                    <span className="piece-detail">{sizeText(product)}</span>
-                  </div>
-                  <p className={`verdict ${fit.fits ? "fits" : "warning"}`}>{describeFit(fit)}</p>
-                  {door ? (
-                    <p className={`verdict ${door.verdict === "fits" ? "fits" : "warning"} ${door.verdict}`}>{door.message}</p>
-                  ) : (
-                    <p>Type your narrowest doorway to check delivery.</p>
-                  )}
-                  <span className="piece-price">{formatPounds(product.pricePence)}</span>
-                  <div className="row">
-                    {canView && product.hasModel && (
-                      <button className="primary" aria-label={`See ${product.name} in your room`} onClick={() => viewInRoom(product.id)}>See it in your room</button>
-                    )}
-                    <button aria-label={`Turn ${product.name}`} onClick={() => rotate(placement.id)}>Turn</button>
-                    <button aria-label={`Remove ${product.name}`} onClick={() => remove(placement.id)}>Remove</button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-          {pieces.length > 0 && <p className="total">Total <strong>{formatPounds(total)}</strong></p>}
+
+          <div className="summary">
+            <span>{placements.length === 1 ? "1 piece" : `${placements.length} pieces`}</span>
+            {placements.length > 0 && (
+              <span role="status" className={`verdict ${problems === 0 ? "fits" : "warning"}`}>{problems === 0 ? "Everything fits" : problems === 1 ? "1 piece doesn't fit" : `${problems} pieces don't fit`}</span>
+            )}
+            <strong>{formatPounds(total)}</strong>
+            <a href="#pieces" onClick={(e) => { e.preventDefault(); document.getElementById("pieces")!.scrollIntoView({ behavior: "smooth" }); }}>See list</a>
+          </div>
+          <PieceList selectedId={selectedId} onSelect={findOnPlan} onView={(id) => openOverlay("piece", id)} onRemove={removePiece} />
         </section>
+
+        <Adviser onClose={() => { setAdviserChoice(false); setPane("room"); }} />
       </main>
+
+      <nav className="tabs" aria-label="Parts of this page">
+        {panes.map((p) => (
+          <button key={p.pane} aria-current={p.pane === pane ? "true" : undefined} onClick={() => setPane(p.pane)}>
+            <Icon name={p.icon} size={22} />
+            {p.name}
+            {p.pane === "room" && placements.length > 0 && <span className="count" aria-label={`${placements.length} in the room`}>{placements.length}</span>}
+          </button>
+        ))}
+      </nav>
+
+      {viewed && (
+        <ProductPreview
+          product={viewed}
+          onView={(id) => openOverlay("piece", id)}
+          onClose={() => closeOverlay("piece")}
+          onAdd={() => {
+            addPiece(viewed.id);
+            setPane("room");
+            closeOverlay("piece");
+          }}
+        />
+      )}
     </div>
   );
 }

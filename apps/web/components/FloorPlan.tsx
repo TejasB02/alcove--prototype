@@ -1,12 +1,26 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Arc, Group, Layer, Line, Rect, Shape, Stage, Text } from "react-konva";
 import { labelNeedsFlip, originOf, palette, roomAt, roomIn, seatOf, wallsPlan, type Home, type HomeRoom, type Opening, type Placement } from "@alcove/core";
 import { extent, fitOf, layoutOf, productOf, useRoom } from "@alcove/core/store";
+import { Icon } from "./Icon";
 
 /** Space round the home for its dimensions, in screen pixels. */
-const MARGIN = 50;
+const MARGIN = 46;
+/** The smallest size text can be on screen and still be read, and the smallest thing a finger can pick up. */
+const TEXT_PX = 12;
+const TOUCH_PX = 44;
+/** How far one press of an arrow key moves a piece, in millimetres. */
+const NUDGE_MM = 50;
+const NUDGES: Record<string, [x: number, y: number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+/** True when a name fits inside a box at a readable size. Widths are judged from the number of letters. */
+function nameFits(name: string, width: number, height: number, scale: number): boolean {
+  const longest = Math.max(...name.split(" ").map((word) => word.length)) * TEXT_PX * 0.56;
+  const lines = Math.ceil((name.length * TEXT_PX * 0.56) / (width * scale));
+  return longest < width * scale && lines * TEXT_PX * 1.05 < height * scale;
+}
 const FONT = "Cabin Variable";
 
 /** A dimension line ending in the same brass crosses as the logo. */
@@ -55,10 +69,15 @@ function OpeningMark({ opening, home, thin }: { opening: Opening; home: Home; th
   );
 }
 
-/** Drag to move, double-click to turn, right-click to remove. Pressing another room goes into it. */
-export default function FloorPlan() {
+interface FloorPlanProps { selectedId: string | null; onSelect: (id: string | null) => void; onRemove: (id: string) => void }
+
+/**
+ * Drag to move. Pressing a piece selects it, which shows Turn and Remove and lets the arrow keys move it. Pressing
+ * another room goes into it.
+ */
+export default function FloorPlan({ selectedId, onSelect, onRemove }: FloorPlanProps) {
   const state = useRoom();
-  const { home, activeRoom, enterRoom, room, placements, move, rotate, remove } = state;
+  const { home, activeRoom, enterRoom, room, placements, move, rotate } = state;
   const container = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ width: 0, height: 0 });
   const [, setFontReady] = useState(false);
@@ -82,21 +101,25 @@ export default function FloorPlan() {
   const active = roomIn(home, activeRoom);
   const origin = originOf(active);
   const { width, depth } = extent(room);
-  // A steady size on screen, but never too big for a small chair.
-  const fontSize = Math.min(13 / scale, 165);
+  const fontSize = TEXT_PX / scale;
+  const selected = placements.find((p) => p.id === selectedId);
   const thin = Math.min(1.2 / scale, 24);
   const cm = (mm: number) => `${Math.round(mm / 10)} cm`;
   const cursor = (name: string) => { container.current!.style.cursor = name; };
 
-  const pieceShape = (placement: Placement, fits: boolean) => {
+  const pieceShape = (placement: Placement, fits: boolean, number: number) => {
     const product = productOf(placement);
     const { size, name } = product;
     const seat = seatOf(product);
+    const isSelected = placement.id === selectedId;
+    const label = seat ?? { x: 0, y: 0, width: size.width, depth: size.depth };
+    const text = nameFits(name, label.width, label.depth, scale) ? name : String(number);
+    const reach = Math.max(0, TOUCH_PX / scale - Math.min(size.width, size.depth));
     return (
       <>
-        <Rect width={size.width} height={size.depth} cornerRadius={50} fill={fits ? palette.navy : palette.warning} stroke={palette.paper} strokeWidth={16} />
+        <Rect width={size.width} height={size.depth} cornerRadius={50} fill={fits ? palette.navy : palette.warning} stroke={isSelected ? palette.amber : palette.paper} strokeWidth={isSelected ? 3 / scale : 16} hitStrokeWidth={reach} />
         {seat && <Rect x={seat.x} y={seat.y} width={seat.width} height={seat.depth} cornerRadius={[30, 30, 50, 50]} stroke={fits ? palette.brass : palette.ivory} strokeWidth={12} />}
-        <Text text={name} x={size.width / 2} y={(size.depth + (seat?.y ?? 0)) / 2} offsetX={size.width / 2} offsetY={(seat?.depth ?? size.depth) / 2} rotation={labelNeedsFlip(placement.rotation) ? 180 : 0} width={size.width} height={seat?.depth ?? size.depth} padding={seat ? seat.x : 0} align="center" verticalAlign="middle" fontSize={fontSize} fontFamily={FONT} fill={palette.ivory} />
+        <Text text={text} x={label.x + label.width / 2} y={label.y + label.depth / 2} offsetX={label.width / 2} offsetY={label.depth / 2} rotation={labelNeedsFlip(placement.rotation) ? 180 : 0} width={label.width} height={label.depth} align="center" verticalAlign="middle" fontSize={fontSize} fontFamily={FONT} fontStyle="600" fill={palette.ivory} listening={false} />
       </>
     );
   };
@@ -105,8 +128,31 @@ export default function FloorPlan() {
     return { x: placement.x, y: placement.y, rotation: placement.rotation, offsetX: size.width / 2, offsetY: size.depth / 2 };
   };
 
+  function pressRoom(id: string) {
+    onSelect(null);
+    enterRoom(id);
+  }
+
+  function press(e: KeyboardEvent) {
+    const nudge = NUDGES[e.key];
+    if (e.key === "Escape") onSelect(null);
+    else if (selected && nudge) move(selected.id, selected.x + nudge[0] * NUDGE_MM, selected.y + nudge[1] * NUDGE_MM);
+    else if (selected && (e.key === "Delete" || e.key === "Backspace")) onRemove(selected.id);
+    else if (selected && e.key.toLowerCase() === "r" && !e.ctrlKey && !e.metaKey) rotate(selected.id);
+    else return;
+    e.preventDefault();
+  }
+
   return (
-    <div ref={container} className="canvas" data-testid="floor-plan">
+    <div
+      ref={container}
+      className="canvas"
+      data-testid="floor-plan"
+      tabIndex={0}
+      role="group"
+      aria-label={selected ? `Floor plan. ${productOf(selected).name} selected. Arrow keys move it, R turns it, Delete removes it.` : "Floor plan. Choose a piece from the list to move it with the arrow keys."}
+      onKeyDown={press}
+    >
       <Stage width={view.width} height={view.height}>
         <Layer listening={false}>
           <Group x={left + origin.x * scale} y={top + corner.y * scale - 22}><Dimension length={width * scale} label={cm(width)} /></Group>
@@ -118,7 +164,7 @@ export default function FloorPlan() {
             const at = originOf(r);
             const size = extent(r);
             return (
-              <Group key={r.id} onClick={() => enterRoom(r.id)} onTap={() => enterRoom(r.id)} onMouseEnter={() => cursor(isActive ? "" : "pointer")} onMouseLeave={() => cursor("")}>
+              <Group key={r.id} onClick={() => pressRoom(r.id)} onTap={() => pressRoom(r.id)} onMouseEnter={() => cursor(isActive ? "" : "pointer")} onMouseLeave={() => cursor("")}>
                 <Line points={r.outline.flatMap((p) => [p.x, p.y])} closed fill={isActive ? palette.paper : palette.ivory} />
                 {!isActive && <Text text={r.name} x={at.x} y={at.y} width={size.width} height={size.depth} align="center" verticalAlign="middle" fontSize={fontSize} fontFamily={FONT} fill={palette.muted} listening={false} />}
               </Group>
@@ -152,29 +198,35 @@ export default function FloorPlan() {
             {room.keepClear.map((k) => (
               <Rect key={k.id} x={k.x} y={k.y} width={k.width} height={k.depth} listening={false} dash={[70, 50]} stroke={palette.brass} strokeWidth={14} />
             ))}
-            {placements.map((placement) => {
+            {placements.map((placement, i) => {
               return (
                 <Group
                   key={placement.id}
                   {...spotOf(placement)}
                   draggable
                   onDragMove={(e) => move(placement.id, e.target.x(), e.target.y())}
+                  onDragStart={() => onSelect(placement.id)}
+                  onClick={() => onSelect(placement.id)}
+                  onTap={() => onSelect(placement.id)}
                   onDblClick={() => rotate(placement.id)}
                   onDblTap={() => rotate(placement.id)}
-                  onContextMenu={(e) => {
-                    e.evt.preventDefault();
-                    remove(placement.id);
-                  }}
                   onMouseEnter={() => cursor("grab")}
                   onMouseLeave={() => cursor("")}
                 >
-                  {pieceShape(placement, fitOf(room, placement, placements).fits)}
+                  {pieceShape(placement, fitOf(room, placement, placements).fits, i + 1)}
                 </Group>
               );
             })}
           </Group>
         </Layer>
       </Stage>
+      {selected && (
+        <div className="selected-piece" role="toolbar" aria-label={productOf(selected).name}>
+          <strong>{productOf(selected).name}</strong>
+          <button onClick={() => rotate(selected.id)}><Icon name="turn" size={18} /> Turn</button>
+          <button onClick={() => onRemove(selected.id)}><Icon name="remove" size={18} /> Remove</button>
+        </div>
+      )}
     </div>
   );
 }

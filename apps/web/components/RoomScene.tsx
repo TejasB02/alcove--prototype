@@ -1,9 +1,8 @@
 "use client";
 
-import { Suspense, useEffect, useMemo } from "react";
-import { NeutralToneMapping, Plane, Vector3, type PerspectiveCamera } from "three";
+import { Suspense, useEffect, useMemo, type Ref } from "react";
+import { NeutralToneMapping, Plane, Vector3 } from "three";
 import { Canvas, useThree } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
 import { footprint, originOf, roomIn, roomOf, walkMap, wallsPlan, type Home, type Placement, type Point } from "@alcove/core";
 import { extent, layoutOf, productOf, useRoom } from "@alcove/core/store";
 import { FurnitureModel, Placeholder } from "./Furniture";
@@ -11,6 +10,7 @@ import { outerWalls, wallFaces, wallTops } from "./scene/geometry";
 import { Lighting, type Bounds } from "./scene/Lighting";
 import { SharedMaterials, useSharedMaterials } from "./scene/materials";
 import { OpeningFitting } from "./scene/Openings";
+import { Orbit, type OrbitHandle } from "./scene/Orbit";
 import { RoomShell } from "./scene/RoomShell";
 import { Walker } from "./scene/Walker";
 
@@ -24,37 +24,6 @@ const VIEW_FROM: Record<Exclude<ViewMode, "walk">, Vector3> = {
 /** Walls are cut off here in the view of the whole floor, so every room can be seen. */
 const CUT_HEIGHT = 1.45;
 const nothing: Point[][] = [];
-
-/** Moves the camera back until everything is in view, whatever the shape of the screen. */
-function Overview({ bounds, height, from }: { bounds: Bounds; height: number; from: Vector3 }) {
-  const camera = useThree((s) => s.camera) as PerspectiveCamera;
-  const size = useThree((s) => s.size);
-  const invalidate = useThree((s) => s.invalidate);
-  const { x, z, width, depth } = bounds;
-  useEffect(() => {
-    const middle = new Vector3(x + width / 2, height * 0.35, z + depth / 2);
-    camera.fov = 36;
-    camera.near = 0.1;
-    const upright = Math.tan((camera.fov * Math.PI) / 360);
-    const sideways = upright * (size.width / size.height);
-    const [right, up] = [new Vector3(), new Vector3()];
-    camera.position.copy(middle).add(from);
-    camera.lookAt(middle);
-    camera.updateMatrixWorld();
-    camera.matrixWorld.extractBasis(right, up, new Vector3());
-    // Each corner sets a least distance; the furthest one wins.
-    let distance = 0;
-    for (const cx of [x, x + width]) for (const cy of [0, height]) for (const cz of [z, z + depth]) {
-      const corner = new Vector3(cx, cy, cz).sub(middle);
-      const spread = Math.max(Math.abs(corner.dot(right)) / sideways, Math.abs(corner.dot(up)) / upright);
-      distance = Math.max(distance, spread + corner.dot(from));
-    }
-    camera.position.copy(middle).addScaledVector(from, distance * 1.04);
-    camera.updateProjectionMatrix();
-    invalidate();
-  }, [camera, size, x, z, width, depth, height, from, invalidate]);
-  return <OrbitControls target={[x + width / 2, height * 0.35, z + depth / 2]} maxPolarAngle={Math.PI / 2.1} enableZoom={size.width > 500} />;
-}
 
 /** Cuts everything off at a height, like the lid of a doll's house coming off. */
 function CutAt({ height }: { height: number }) {
@@ -102,7 +71,9 @@ function Piece({ placement }: { placement: Placement }) {
   );
 }
 
-export default function RoomScene({ mode }: { mode: ViewMode }) {
+interface RoomSceneProps { mode: ViewMode; wheelZooms: boolean; handle: Ref<OrbitHandle> }
+
+export default function RoomScene({ mode, wheelZooms, handle }: RoomSceneProps) {
   const state = useRoom();
   const { home, activeRoom, enterRoom } = state;
   const { layouts, placements, finish } = state;
@@ -131,6 +102,7 @@ export default function RoomScene({ mode }: { mode: ViewMode }) {
   };
   const everything = useMemo(() => boundsOf(home.rooms.flatMap((r) => r.outline)), [home]);
   const inView = useMemo(() => (mode === "room" ? boundsOf(roomIn(home, activeRoom).outline) : everything), [mode, home, activeRoom, everything]);
+  const box = useMemo(() => ({ ...inView, height: mode === "floor" ? CUT_HEIGHT : home.height / 1000 }), [inView, mode, home]);
   const openings = mode === "room" ? home.openings.filter((o) => o.rooms.includes(activeRoom)) : home.openings;
 
   return (
@@ -154,7 +126,7 @@ export default function RoomScene({ mode }: { mode: ViewMode }) {
         {mode === "walk" && map ? (
           <Walker home={home} map={map} roomId={activeRoom} onRoom={enterRoom} />
         ) : (
-          <Overview key={mode} bounds={inView} height={mode === "floor" ? CUT_HEIGHT : home.height / 1000} from={VIEW_FROM[mode === "floor" ? "floor" : "room"]} />
+          <Orbit key={mode} box={box} from={VIEW_FROM[mode === "floor" ? "floor" : "room"]} aim={0.35} air={1.04} wheelZooms={wheelZooms} handle={handle} />
         )}
       </Canvas>
     </div>

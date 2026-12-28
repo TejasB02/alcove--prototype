@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "model": "node src/build-model.mjs"
+    "model": "node src/build-model.mjs",
+    "photo": "node src/photo.mjs"
   },
   "dependencies": {
     "@alcove/core": "*",
